@@ -9,33 +9,50 @@ The board is designed to drop into the original PSU bay and mate with the stock
 mainboard power connector, so the only user-visible change is "barrel of mains in"
 becomes "USB-C cable in".
 
-> **Status: design brief / requirements.** Voltages, currents, the connector pinout,
-> and the mechanical envelope below are the *starting assumptions* and must be
-> confirmed against a physical console / community references before schematic capture
-> (see Stage 1). Anything marked **[CONFIRM]** is an open question for the user.
+> **Status: Stage 1 requirements CONFIRMED (2026-06-27).** The rail currents,
+> connector, pinout, and mechanical envelope below are confirmed by the user and
+> frozen for schematic capture. Remaining engineering notes are called out inline.
 
 ---
 
 ## 1. Target system — what the Dreamcast needs
 
-The stock Dreamcast PSU delivers three rails plus ground to the mainboard:
+The stock Dreamcast PSU delivers three rails plus ground to the mainboard. **Per-rail
+design maxima (confirmed):**
 
-| Rail | Nominal | Primary load | Assumed budget **[CONFIRM]** |
-|------|---------|--------------|------------------------------|
-| **+3.3 V** | 3.3 V | SH-4 CPU / PowerVR2 GPU core | ~2.0 A (peak on heavy scenes) |
-| **+5 V** | 5.0 V | Logic, controller ports, GD-ROM/GDEMU logic, VGA/AV | ~2.0 A |
-| **+12 V** | 12 V | GD-ROM spindle + sled motor (idle if using GDEMU/MODE) | ~1.0 A peak, ~0 with ODE |
+| Rail | Nominal | Primary load | Design max current |
+|------|---------|--------------|--------------------|
+| **+3.3 V** | 3.3 V | SH-4 CPU / PowerVR2 GPU core | **5 A** |
+| **+5 V** | 5.0 V | Logic, controller ports, GD-ROM/GDEMU logic, VGA/AV | **5 A** |
+| **+12 V** | 12 V | GD-ROM spindle + sled motor | **2 A** |
 | **GND** | 0 V | return | — |
 
-Total continuous draw is typically well under ~20 W, with brief peaks at GD-ROM
-spin-up. A 12 V or higher PD contract at 30–65 W gives generous headroom.
+These are the **per-rail maxima the board must each tolerate**, not a simultaneous
+total. Typical real-world console draw is far lower (~15–20 W); the sum of the maxima
+(16.5 + 25 + 24 = **65.5 W**) will not occur at once. The supply is sized so any one
+rail can hit its max while the others sit at typical load. See §3.1 for the input power
+budget and the PD-contract implication.
 
-**Open hardware questions for Stage 1 [CONFIRM]:**
-- Exact mainboard power connector part / pinout and pin current rating.
-- Whether the build targets an **optical GD-ROM** (needs real 12 V @ ~1 A) or an
-  **ODE (GDEMU/MODE/USB-GDROM)** install (12 V rail near-idle → smaller/cheaper).
-- Region/variant differences (VA0/VA1) in the PSU connector or bay.
-- PSU bay internal dimensions, mounting boss locations, and max component height.
+**Build coverage (confirmed): accommodate BOTH** an **optical GD-ROM** (real 12 V
+spindle/sled load, up to ~2 A) **and an ODE** (GDEMU/MODE/USB-GDROM — 12 V rail
+near-idle). The 12 V stage is therefore sized for the full 2 A optical case and simply
+runs light when an ODE is fitted; no build-time option needed.
+
+### 1.1 Mainboard power connector — CONFIRMED
+
+- **Connector:** JST **VH series**, housing **VHR-6N** (6-circuit, 3.96 mm pitch). The
+  board provides the **mating PCB header** — top-entry **B6P-VH** (or side-entry
+  **S6B-VH**, chosen at layout for the bay's cable routing). VH is rated to ~10 A/circuit,
+  comfortably covering the 5 A rails.
+- **Pinout (looking from the top), pin 1 → pin 6:**
+
+  | Pin | 1 | 2 | 3 | 4 | 5 | 6 |
+  |-----|---|---|---|---|---|---|
+  | Net | **+3.3 V** | **+5 V** | **GND** | **GND** | **GND** | **+12 V** |
+
+  Three parallel GND pins (3/4/5) carry the combined return — split the 5 A/5 A/2 A
+  returns across all three (≈ 4 A/pin worst case, well within rating). Keep the +3.3 V
+  (pin 1) and +5 V (pin 2) traces wide/short — these are the high-current outputs.
 
 ---
 
@@ -50,24 +67,54 @@ spin-up. A 12 V or higher PD contract at 30–65 W gives generous headroom.
                                                                                  └► low-noise CPU/GPU rail
 ```
 
-**Front end — USB-C PD sink.** A standalone PD sink/negotiator (e.g. Infineon
-**CYPD3177** "EZ-PD BCR", or an HUSB238 / CH224-class sink) requests a fixed
-high-voltage profile (**12 V preferred** [CONFIRM] — lets the 12 V rail be a filtered
-pass-through and keeps both buck conversion ratios sane). Includes the CC pull-downs,
-Rd, and VBUS discharge the spec requires. Negotiation falls back gracefully to 5 V if
-the source can't supply the requested profile (board should refuse to enable the rails
-rather than brown-out — see protection).
+**Front end — USB-C PD sink (12 V contract, confirmed).** A standalone PD
+sink/negotiator (e.g. Infineon **CYPD3177** "EZ-PD BCR", or an HUSB238 / CH224K-class
+sink) requests a **12 V fixed profile**. 12 V lets the 12 V rail be a filtered
+pass-through and keeps both buck conversion ratios sane. Includes the CC pull-downs,
+Rd, and VBUS discharge the spec requires. The board must **not enable the rails until a
+valid 12 V contract is established** (refuse / hold in reset rather than brown-out the
+console if the source only offers 5 V — see protection).
 
-**Conversion topology (assuming a 12 V contract):**
-- **12 V rail:** filtered pass-through of VBUS (ferrite/pi filter + bulk cap + protection).
-  If the install is ODE-only, this rail can be downsized.
-- **5 V rail:** synchronous buck from 12 V.
-- **3.3 V rail:** synchronous buck from 12 V (or cascaded from 5 V to ease the ratio).
-  The CPU/GPU rail is the noise-sensitive one — see §3.
+> **PD standards note.** 12 V is an *optional* PD fixed PDO (the guaranteed-standard
+> fixed voltages are 5 / 9 / 15 / 20 V); most quality multi-voltage chargers and power
+> banks do offer it, but not all. The pragmatic plan: target 12 V, and pick a sink
+> controller that can be configured to *also* accept **15 V or 20 V** and have the front
+> end tolerate it (the 12 V rail would then come from its own buck instead of a
+> pass-through). Decide at Stage 2 whether to require a 12 V source or to add that
+> higher-voltage fallback. Either way, requirements ship a clear "**12 V-capable USB-C
+> PD source required**" label.
+
+**Conversion topology (12 V contract):**
+- **12 V rail:** filtered pass-through of VBUS (ferrite/pi filter + bulk cap +
+  protection). Sized for the optical-GD-ROM 2 A case; idles when an ODE is fitted.
+- **5 V rail:** synchronous buck from 12 V, **5 A**.
+- **3.3 V rail:** synchronous buck from 12 V (or cascaded from 5 V to ease the ratio),
+  **5 A**. The CPU/GPU rail is the noise-sensitive one — see §3.
 
 Use **modern synchronous buck regulators** (low R_DS(on) integrated FETs) for
-efficiency and low ripple — e.g. TI TPS563xx / MPS MP2315-class parts. Avoid the
-classic asynchronous MP1584/LM2596 modules: they are noisier and less efficient.
+efficiency and low ripple. At **5 A per rail** this points at parts in the TI
+TPS5450x / TPS56x2x or MPS MP2316/MP8869-class range (4–6 A integrated-FET sync bucks
+with current limit and thermal shutdown); confirm exact parts at Stage 2 against the
+thermal budget. Avoid the classic asynchronous MP1584/LM2596 modules — too noisy and
+inefficient at these currents.
+
+### 2.1 Input power budget & PD current
+
+At a 12 V contract, input current = (rail power ÷ 12 V ÷ efficiency). Worst-case *per
+rail* at ~90 % buck efficiency:
+
+| Rail | Max out | Input @ 12 V |
+|------|---------|--------------|
+| 3.3 V @ 5 A | 16.5 W | ~1.53 A |
+| 5 V @ 5 A | 25 W | ~2.31 A |
+| 12 V @ 2 A | 24 W (pass-through) | ~2.04 A |
+
+The **sum of maxima (65.5 W ≈ 6.1 A at 12 V)** exceeds what a typical 12 V/3 A (36 W)
+PD source provides and approaches the 12 V/5 A (60 W) limit that needs a 5 A-rated
+cable — but, as in §1, the rails do **not** all peak together. Design intent:
+**continuous combined budget ~36–45 W** (covers real gameplay + optical GD-ROM with
+margin), with each rail individually able to reach its stated max transiently. Confirm
+the source/cable requirement in the user-facing spec at Stage 10.
 
 ---
 
@@ -82,9 +129,11 @@ high-speed digital), so EMI control is a first-class requirement, not an afterth
 - **Two-stage filtering per rail:** the buck's own LC output stage + a second
   **ferrite-bead / LC post-filter** to knock down switching ripple and high-frequency
   noise before it reaches the console.
-- **Optional LDO post-regulator on 3.3 V** (e.g. low-noise LDO from a slightly higher
-  pre-reg) for the CPU/GPU rail if bench measurement shows buck ripple is a problem —
-  trade a little efficiency for a clean rail. Decide empirically at bring-up (Stage 8).
+- **Low-noise 3.3 V rail.** At **5 A** a full-rail LDO post-regulator is impractical
+  (even 0.5 V drop × 5 A = 2.5 W wasted + heat), so the clean-up here is **second-stage
+  LC/ferrite filtering** on the buck output plus tight layout — not a series LDO across
+  the whole rail. If bench measurement (Stage 8) shows a *specific* sub-load needs it,
+  add a small local LDO/filter at that point of load rather than on the 5 A trunk.
 - **Input EMI filter** (common-mode choke + X/Y-style caps as space allows) so the
   board doesn't conduct switching noise back up the USB-C cable.
 - **Layout discipline:** minimise switch-node (SW) loop area, tight high-di/dt input
@@ -100,15 +149,31 @@ high-speed digital), so EMI control is a first-class requirement, not an afterth
 
 ---
 
-## 4. Mechanical / plug-and-play
+## 4. Mechanical / plug-and-play — CONFIRMED envelope
 
-- Board outline + mounting holes to match the original PSU bay **[CONFIRM dimensions]**.
-- Mates with the **stock mainboard power connector** — no cutting, no soldering to the
-  Dreamcast. The original mains PSU is removed and this board takes its place.
-- USB-C receptacle positioned to reach the console's rear/side opening (or a short
-  pigtail to a panel-mount C jack) — **[CONFIRM] mechanical routing of the USB-C port.**
-- Silkscreen rail labels, polarity, and a clear "USB-C PD — 12 V capable source
-  required" marking.
+Board envelope and connector placement are fixed by the PSU bay:
+
+- **Board outline:** **50 mm wide × 150 mm long**, **25 mm max component height**
+  (whole bay envelope — keep all parts, the USB-C receptacle, and the VH header under
+  25 mm).
+- **VH power header:** centre is **145 mm from the inlet (USB-C) edge** along the
+  150 mm length — i.e. ~5 mm from the far short edge. **Pin 1 (+3.3 V)** sits **25 mm in
+  from the left-hand edge** (looking from the top). The 6 pins at 3.96 mm pitch then
+  span x ≈ 25 → 44.8 mm across the 50 mm width. Treat this as a **hard placement
+  keep-out / anchor** in layout.
+- **Coordinate convention (top view):** origin at the inlet-edge / left corner; **+X =
+  along the 150 mm length toward the VH header**, **+Y = across the 50 mm width from the
+  left edge**. USB-C receptacle on the **inlet edge (X≈0)**; VH header centre at
+  **X ≈ 145 mm**, pin 1 at **Y = 25 mm**.
+- **No mainboard mods:** the original mains PSU is removed and this board takes its
+  place, mating the stock VH connection — no cutting, no soldering to the Dreamcast.
+- Place the **switching regulators away from the inlet/USB-C edge and toward the centre**,
+  keeping their switch-node loops clear of the long board edges; reserve the far end
+  around the VH header for clean, wide output copper.
+- Mounting: locate hole positions from the bay's mounting bosses (capture exact
+  positions when the donor PSU is measured; add to this section before layout).
+- Silkscreen: rail labels + polarity at the VH header, and a clear "**USB-C PD —
+  12 V-capable source required**" marking near the inlet.
 
 ---
 
@@ -118,7 +183,7 @@ Each stage has a clear exit criterion before moving on.
 
 | # | Stage | Key outputs | Exit criterion |
 |---|-------|-------------|----------------|
-| **1** | **Requirements & research** | Confirmed rail budget, connector pinout, PSU-bay envelope, PD profile target, ODE-vs-optical decision | All **[CONFIRM]** items resolved; spec frozen in this doc |
+| **1** | **Requirements & research** ✅ *(done 2026-06-27)* | Rail maxima 3.3 V/5 A · 5 V/5 A · 12 V/2 A; JST VHR-6N pinout; 50×150×25 mm envelope; 12 V PD; optical+ODE | **Resolved** — spec frozen (§1, §4) |
 | **2** | **Architecture & part selection** | Chosen PD sink IC, buck ICs, topology, BOM v0, efficiency & thermal budget | Block diagram + key parts agreed |
 | **3** | **Schematic capture** | `DreamcastPSU.kicad_sch` — PD front end, EMI filter, bucks, protection, connector | ERC clean; design review |
 | **4** | **Simulation / paper validation** *(optional)* | Ripple/loop/thermal estimates, regulator datasheet calcs | Numbers within budget |

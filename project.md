@@ -28,9 +28,12 @@ model_3d:
 
 # Each entry is "Label | Value"; rendered into the site spec strip.
 specs:
-  - Input | USB-C Power Delivery (12 V preferred)
-  - Output rails | +3.3 V / +5 V / +12 V
+  - Input | USB-C Power Delivery, 12 V contract
+  - Output rails | +3.3 V @ 5 A / +5 V @ 5 A / +12 V @ 2 A
+  - Connector | JST VH (VHR-6N), mates B6P-VH
   - Topology | Synchronous buck + multi-stage EMI filtering
+  - Envelope | 50 x 150 x 25 mm, fits stock PSU bay
+  - Drive support | Optical GD-ROM and ODE (GDEMU)
   - Install | Plug-and-play, no mainboard soldering
   - Design tool | KiCad 10
 
