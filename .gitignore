@@ -36,3 +36,8 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+
+# generated / tool outputs
+erc.rpt
+*_netlist.net
+bom_test.csv

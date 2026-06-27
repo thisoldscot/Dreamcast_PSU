@@ -1,0 +1,4 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "DreamcastPSU")(type "KiCad")(uri "${KIPRJMOD}/lib/DreamcastPSU.kicad_sym")(options "")(descr "Project-specific symbols: AP64501 buck, CYPD3177 PD sink"))
+)

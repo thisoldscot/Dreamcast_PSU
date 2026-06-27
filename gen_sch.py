@@ -1,0 +1,270 @@
+#!/usr/bin/env python
+"""Generate DreamcastPSU.kicad_sch (KiCad 10) — USB-C PD -> 3.3/5/12 V PSU.
+
+Label-driven netlist (same toolchain/conventions as the Timegrapher generators):
+  * every used pin endpoint gets a global label or a GND power port; nets connect
+    by label name, so there are (almost) no drawn wires to get wrong.
+  * custom parts (AP64501 buck, CYPD3177 PD sink) live in lib/DreamcastPSU.kicad_sym;
+    everything else is stock KiCad 10 symbols.
+  * references are FIXED here and mirror SCHEMATIC.md 1:1 — do NOT re-annotate in
+    KiCad; edit this generator and re-run.
+
+Architecture (see SCHEMATIC.md / DESIGN.md):
+  USB-C(J1) -> input filter -> CYPD3177(U1) negotiates highest PDO, drives FET_EN
+  -> P-FET load switch(Q1) gated by FET_EN AND the console latching switch(J5)
+  -> VIN_SW -> three AP64501 bucks (U2 5V, U3 3V3, U4 12V) -> ferrite post-filters
+  -> VH header(J2). 12V has preload(R) + OVP TVS for the unloaded GDEMU case.
+
+Run with the default Python (kiutils):  python gen_sch.py
+"""
+import os, uuid
+from kiutils.schematic import Schematic
+from kiutils.items.schitems import (SchematicSymbol, GlobalLabel, Position,
+    SymbolProjectInstance, SymbolProjectPath, HierarchicalSheetInstance, NoConnect)
+from kiutils.items.common import Property, Effects
+from kiutils.symbol import SymbolLib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SYMDIR = r"C:/Program Files/KiCad/10.0/share/kicad/symbols"
+LIBDIR = os.path.join(HERE, "lib")
+PROJ = "DreamcastPSU"
+OUT = os.path.join(HERE, "DreamcastPSU.kicad_sch")
+
+sch = Schematic().create_new()
+sch.version = "20230121"
+sch.uuid = "09df9a62-abfd-4834-9d41-c7d7d65b75bd"   # keep root-sheet UUID stable
+ROOT = "/" + sch.uuid                                # symbol instance path = root sheet UUID
+sch.paper.paperSize = "A2"
+
+GRID = 1.27
+def snap(v):
+    return round(v / GRID) * GRID
+
+POWER_SYM = {"GND"}                      # drawn as power ports
+
+LOCAL_LIBS = {"DreamcastPSU"}
+def _libfile(lib):
+    base = LIBDIR if lib in LOCAL_LIBS else SYMDIR
+    return base + "/" + lib + ".kicad_sym"
+
+_libcache = {}
+def get_pins(lib, name):
+    key = lib + ":" + name
+    if key not in _libcache:
+        sl = SymbolLib.from_file(_libfile(lib))
+        s = next(x for x in sl.symbols if x.entryName == name)
+        s.libId = key; s.libraryNickname = lib; s.entryName = name
+        if not any(getattr(x, "libId", None) == key for x in sch.libSymbols):
+            sch.libSymbols.append(s)
+        _libcache[key] = {p.number: (p.position.X, p.position.Y)
+                          for u in s.units for p in u.pins}
+    return _libcache[key]
+
+_pwr_n = 0
+def _add_symbol(lib, name, ref, value, fp, x, y, angle=0, in_bom=True):
+    get_pins(lib, name)
+    sym = SchematicSymbol()
+    sym.libraryNickname = lib; sym.entryName = name; sym.libId = lib + ":" + name
+    sym.position = Position(snap(x), snap(y), angle); sym.unit = 1
+    sym.uuid = str(uuid.uuid4())
+    sym.inBom = in_bom; sym.onBoard = True
+    fp_prop = Property(key="Footprint", value=fp, id=2, position=Position(snap(x), snap(y), 0))
+    fp_prop.effects = Effects(hide=True)
+    sym.properties = [
+        Property(key="Reference", value=ref, id=0, position=Position(snap(x) + 2.54, snap(y) - 7.62, 0)),
+        Property(key="Value", value=value, id=1, position=Position(snap(x) + 2.54, snap(y) + 7.62, 0)),
+        fp_prop,
+    ]
+    sym.instances = [SymbolProjectInstance(name=PROJ,
+        paths=[SymbolProjectPath(sheetInstancePath=ROOT, reference=ref, unit=1)])]
+    sch.schematicSymbols.append(sym)
+    return sym
+
+def _outward(px, py):
+    if abs(px) >= abs(py):
+        dx = -1 if px < 0 else 1
+        return (180 if dx < 0 else 0)
+    return (90 if (-1 if py > 0 else 1) < 0 else 270)
+
+def _net_tag(net, x, y, ang):
+    global _pwr_n
+    if net in POWER_SYM:
+        _pwr_n += 1
+        _add_symbol("power", net, "#PWR%02d" % _pwr_n, net, "", x, y, angle=ang, in_bom=False)
+    else:
+        gl = GlobalLabel(text=net, position=Position(snap(x), snap(y), ang))
+        gl.uuid = str(uuid.uuid4())
+        sch.globalLabels.append(gl)
+
+def place(lib, name, ref, value, fp, x, y, netmap, nc_rest=False, angle=0):
+    _add_symbol(lib, name, ref, value, fp, x, y, angle)
+    for num, (px, py) in get_pins(lib, name).items():
+        sx, sy = snap(x + px), snap(y - py)
+        if num in netmap:
+            _net_tag(netmap[num], sx, sy, _outward(px, py))
+        elif nc_rest:
+            n = NoConnect(position=Position(sx, sy)); n.uuid = str(uuid.uuid4())
+            sch.noConnects.append(n)
+
+_flg = 0
+def pwr_flag(net, x, y):
+    global _flg
+    _flg += 1
+    _add_symbol("power", "PWR_FLAG", "#FLG%02d" % _flg, "PWR_FLAG", "", x, y, in_bom=False)
+    _net_tag(net, x, y, 90)
+
+# ---- grid cell allocator (generous spacing so no pins ever coincide) -------
+_col = _row = 0
+def cell():
+    global _col, _row
+    x = 50 + _col * 60
+    y = 50 + _row * 70
+    _col += 1
+    if _col >= 7:
+        _col = 0; _row += 1
+    return x, y
+
+FP = dict(
+    r="Resistor_SMD:R_0805_2012Metric",
+    c="Capacitor_SMD:C_0805_2012Metric",
+    cb="Capacitor_SMD:C_1210_3225Metric",
+    led="LED_SMD:LED_0805_2012Metric",
+    smb="Diode_SMD:D_SMB",
+    sot="Package_TO_SOT_SMD:SOT-23",
+    fb="Inductor_SMD:L_0805_2012Metric",
+    ind="Inductor_SMD:L_12x12mm_H8mm",
+    pf="Resistor_SMD:R_2010_5025Metric",
+    hdr2="Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
+    usb="Connector_USB:USB_C_Receptacle_Amphenol_12401610E4-2A",
+    vh="Connector_JST:JST_VH_B6P-VH_1x06_P3.96mm_Vertical",
+)
+def R(ref, val, a, b):
+    x, y = cell(); place("Device", "R", ref, val, FP["r"], x, y, {"1": a, "2": b})
+def C(ref, val, a, b, big=False):
+    x, y = cell(); place("Device", "C", ref, val, FP["cb" if big else "c"], x, y, {"1": a, "2": b})
+
+# ===========================================================================
+# USB-C input + PD sink + input filter
+# ===========================================================================
+x, y = cell()
+place("Connector", "USB_C_Receptacle_PowerOnly_24P", "J1", "USB-C", FP["usb"], x, y, {
+    "A1": "GND", "A12": "GND", "B1": "GND", "B12": "GND",
+    "A4": "VBUS", "A9": "VBUS", "B4": "VBUS", "B9": "VBUS",
+    "A5": "CC1", "B5": "CC2", "SH": "GND"})
+
+place("Device", "Polyfuse", "F1", "MF-R400", FP["pf"], *cell(), {"1": "VBUS", "2": "VBUS_F"})
+place("Device", "FerriteBead", "FB1", "CMC/600R", FP["fb"], *cell(), {"1": "VBUS_F", "2": "VBUS_FILT"})
+C("C1", "47uF/35V", "VBUS_FILT", "GND", big=True)
+C("C2", "10uF/35V", "VBUS_FILT", "GND", big=True)
+place("Device", "D_TVS", "D1", "SMBJ22A", FP["smb"], *cell(), {"1": "VBUS_FILT", "2": "GND"})
+
+x, y = cell()
+place("DreamcastPSU", "CYPD3177", "U1", "CYPD3177", "", x, y, {
+    "2": "VDDD", "3": "GND", "4": "VBUS_CHIP", "6": "VDDD",
+    "11": "SDA", "12": "FET_EN", "13": "SCL", "14": "FAULT",
+    "15": "CC1", "18": "CC2", "19": "GND", "22": "GND", "24": "VCCD", "25": "GND"},
+    nc_rest=True)
+R("R1", "1k", "VBUS_FILT", "VBUS_CHIP")        # VBUS_IN feed
+C("C3", "1uF", "VBUS_CHIP", "GND")
+C("C4", "1uF", "VDDD", "GND")
+C("C5", "0.1uF", "VCCD", "GND")
+R("R2", "5.1k", "SDA", "VDDD")                  # HPI idle -> default "request highest"
+R("R3", "5.1k", "SCL", "VDDD")
+R("R4", "1k", "VDDD", "FAULT_LED")              # FAULT open-drain -> LED
+place("Device", "LED", "D2", "FAULT", FP["led"], *cell(), {"2": "FAULT_LED", "1": "FAULT"})
+
+# ===========================================================================
+# Load switch: VBUS_FILT --Q1(P)--> VIN_SW, gated by FET_EN AND console switch J5
+# ===========================================================================
+place("Device", "Q_PMOS", "Q1", "DMP3017", FP["sot"], *cell(),
+      {"S": "VBUS_FILT", "G": "GATE1", "D": "VIN_SW"})
+R("R5", "100k", "GATE1", "VBUS_FILT")           # default OFF
+place("Device", "Q_NMOS", "Q2", "2N7002", FP["sot"], *cell(),
+      {"D": "GATE1", "G": "EN_FET", "S": "GND"})
+R("R6", "100k", "EN_FET", "GND")                # default OFF while floating
+place("Connector_Generic", "Conn_01x02", "J5", "PWR-SW", FP["hdr2"], *cell(),
+      {"1": "FET_EN", "2": "EN_FET"})           # latching SPST in series (signal-level)
+C("C6", "100uF/35V", "VIN_SW", "GND", big=True) # bulk after the switch
+C("C7", "10uF/35V", "VIN_SW", "GND", big=True)
+
+# common buck enable divider (enable when VIN_SW present, keep EN in range)
+R("R7", "100k", "VIN_SW", "EN_BK")
+R("R8", "20k", "EN_BK", "GND")
+
+# ===========================================================================
+# Three AP64501 bucks
+# ===========================================================================
+def buck(uref, val, vout, lx, bst, fb, cmp, ss, rtop, rbot, lval):
+    place("DreamcastPSU", "AP64501", uref, "AP64501", "", *cell(), {
+        "1": bst, "2": "VIN_SW", "3": "EN_BK", "4": fb, "5": cmp, "6": ss,
+        "7": "GND", "8": lx, "9": "GND"})
+    C("C_%s_in" % uref, "10uF/35V", "VIN_SW", "GND", big=True)
+    C("C_%s_bst" % uref, "0.1uF", bst, lx)
+    place("Device", "L", "L_%s" % uref, lval, FP["ind"], *cell(), {"1": lx, "2": vout})
+    C("C_%s_o1" % uref, "22uF/25V", vout, "GND", big=True)
+    C("C_%s_o2" % uref, "22uF/25V", vout, "GND", big=True)
+    R("R_%s_t" % uref, rtop, vout, fb)
+    R("R_%s_b" % uref, rbot, fb, "GND")
+    R("R_%s_c" % uref, "10k", cmp, "%s_cz" % uref)
+    C("C_%s_c" % uref, "2.2nF", "%s_cz" % uref, "GND")
+    C("C_%s_ss" % uref, "10nF", ss, "GND")
+
+# 5V0 @ 5A : FB 0.8V, 100k/19.1k -> 5.0V
+buck("U2", "5V0", "+5V0", "LX5", "BST5", "FB5", "CMP5", "SS5", "100k", "19.1k", "3.3uH")
+# 3V3 @ 5A : 100k/32.4k -> 3.3V  (verify 20V->3.3V min-on-time; cap PD to 15V if marginal)
+buck("U3", "3V3", "+3V3", "LX3", "BST3", "FB3", "CMP3", "SS3", "100k", "32.4k", "2.2uH")
+# 12V0 @ 2A : 100k/7.15k -> 12.0V ; slower SS for controlled ramp (GDEMU)
+buck("U4", "12V", "+12V0", "LX12", "BST12", "FB12", "CMP12", "SS12", "100k", "7.15k", "8.2uH")
+# 12V over-spec SS cap (override the 10nF placed by buck() with extra)
+C("C_U4_ss2", "22nF", "SS12", "GND")
+
+# ---- 12V no-load (GDEMU) mitigation: preload + OVP clamp -------------------
+R("R20", "470/0.5W", "+12V0", "GND")                 # permanent min-load
+place("Device", "D_TVS", "D3", "SMBJ13A", FP["smb"], *cell(), {"1": "+12V0", "2": "GND"})
+# ---- output OVP clamps on 5V/3.3V -----------------------------------------
+place("Device", "D_TVS", "D4", "SMBJ5.0A", FP["smb"], *cell(), {"1": "+5V0", "2": "GND"})
+place("Device", "D_TVS", "D5", "SMBJ3.3A", FP["smb"], *cell(), {"1": "+3V3", "2": "GND"})
+
+# ===========================================================================
+# Per-rail ferrite/LC post-filter -> *_O rails
+# ===========================================================================
+def postfilter(tag, vin, vout, fbref, cref):
+    place("Device", "FerriteBead", fbref, "600R/6A", FP["fb"], *cell(), {"1": vin, "2": vout})
+    C(cref, "22uF/25V", vout, "GND", big=True)
+postfilter("5V0", "+5V0", "+5V0_O", "FB5o", "C30")
+postfilter("3V3", "+3V3", "+3V3_O", "FB3o", "C31")
+postfilter("12V", "+12V0", "+12V0_O", "FB12o", "C32")
+
+# ===========================================================================
+# VH output header (mates stock VHR-6N), aux headers, status LEDs
+# ===========================================================================
+place("Connector_Generic", "Conn_01x06", "J2", "VH-OUT", FP["vh"], *cell(), {
+    "1": "+3V3_O", "2": "+5V0_O", "3": "GND", "4": "GND", "5": "GND", "6": "+12V0_O"})
+place("Connector_Generic", "Conn_01x02", "J6", "AUX-12V", FP["hdr2"], *cell(), {"1": "+12V0_O", "2": "GND"})
+place("Connector_Generic", "Conn_01x02", "J7", "AUX-5V",  FP["hdr2"], *cell(), {"1": "+5V0_O", "2": "GND"})
+place("Connector_Generic", "Conn_01x02", "J8", "AUX-3V3", FP["hdr2"], *cell(), {"1": "+3V3_O", "2": "GND"})
+
+def statled(dref, rref, rail, node):
+    R(rref, "2k2", rail, node)
+    place("Device", "LED", dref, "OK", FP["led"], *cell(), {"2": node, "1": "GND"})
+statled("D10", "R30", "VBUS_FILT", "L_VIN")     # VIN present
+statled("D11", "R31", "VIN_SW",    "L_ON")      # ON (post-switch)
+statled("D12", "R32", "+5V0_O",    "L_5V")
+statled("D13", "R33", "+3V3_O",    "L_3V3")
+statled("D14", "R34", "+12V0_O",   "L_12V")
+
+# ===========================================================================
+# PWR_FLAGs so ERC sees every fed rail as driven
+# ===========================================================================
+# VDDD/VCCD are driven by U1 (power_out), so they get no flag.
+for i, net in enumerate(["VBUS", "VBUS_FILT", "VIN_SW", "VBUS_CHIP",
+                         "+3V3", "+5V0", "+12V0", "+3V3_O", "+5V0_O", "+12V0_O", "GND"]):
+    pwr_flag(net, 25, 40 + i * 14)
+
+if not sch.sheetInstances:
+    sch.sheetInstances.append(HierarchicalSheetInstance(instancePath="/", page="1"))
+
+sch.to_file(OUT)
+print("wrote", OUT)
+print("symbols:", len(sch.schematicSymbols), "labels:", len(sch.globalLabels),
+      "no-connects:", len(sch.noConnects))

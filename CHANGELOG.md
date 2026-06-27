@@ -29,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Donor board STEP (`mechanical/Dreamcast_PSU_Board.step`) + extracted mechanical spec
   (`mechanical/MECHANICAL.md`): exact 150×50×1.6 mm outline with the inlet-corner notch,
   2× M3 mounting holes, the 6-pin VH header, and the 2-pin switch connector positions.
+- **Stage 3 schematic captured**: `gen_sch.py` (kiutils, house pattern) + custom symbols
+  `lib/DreamcastPSU.kicad_sym` (AP64501, CYPD3177) generate `DreamcastPSU.kicad_sch` —
+  **ERC clean (0/0)**, netlist verified, plot in `docs/DreamcastPSU_sch.pdf`. Project
+  `sym-lib-table` added. Latching power switch implemented as a P-FET in-line load switch
+  (gated by `VBUS_FET_EN` AND the console switch). Datasheet facts folded in: AP64501 has
+  no PG pin (rail-OK LEDs run off the rails) and CYPD3177 runs host-less.
 
 ### Changed
 - PD strategy moved from a 12 V contract + 12 V pass-through to a 15–20 V window with a

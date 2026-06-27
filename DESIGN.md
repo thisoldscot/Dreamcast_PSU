@@ -216,11 +216,13 @@ proves insufficient, the fallback is a forced-CCM-capable buck on the 12 V rail 
 Drawing on the reference boards (Robot-Retro outline; RetroSix CleanPower feature set)
 and improving on them:
 
-- **Soft power switch.** A connector for the console's original **on/off switch** (kept
-  from the Robot-Retro layout) feeds a master **EN** that gates all three buck enables —
-  switch off → rails off, BCR stays alive so power returns instantly. True drop-in: the
-  console's own switch still turns it on/off. *(Switch connector type/pinout: [CONFIRM]
-  from the donor PSU — assume a 2-pin latching switch for now.)*
+- **Latching power switch (in-line pass-through).** The console's original **latching
+  SPST** switch is a straight on/off in the power path (as in the stock PSU). It's wired
+  to gate a **P-FET load switch** (Q1): the switch makes/breaks only the signal-level gate
+  path while Q1 carries the rail current and softens inrush — same flip-to-power feel,
+  but the 25-year-old contacts and the buck input caps are protected. Switch off → rails
+  off, the PD sink stays alive for instant restart. *(Confirmed latching by user; can be
+  populated as a bare series switch instead — see `SCHEMATIC.md` §4.)*
 - **Status LEDs.** Per-rail **power-good "OK" LED** (from each buck's PG / rail-present),
   plus **VIN-present** and **ON** indicators — quick visual diagnosis without a meter.
 - **Auxiliary output headers for mods.** Small tap headers on each rail (e.g. **12 V**,
@@ -274,7 +276,7 @@ Each stage has a clear exit criterion before moving on.
 |---|-------|-------------|----------------|
 | **1** | **Requirements & research** ✅ *(done 2026-06-27)* | Rail maxima 3.3 V/5 A · 5 V/5 A · 12 V/2 A; JST VHR-6N pinout; 50×150×25 mm envelope; 12 V PD; optical+ODE | **Resolved** — spec frozen (§1, §4) |
 | **2** | **Architecture & part selection** ✅ *(done 2026-06-27)* | 15–20 V PD window (CYPD3177), 3× sync buck (AP64501), topology, BOM v0, efficiency/thermal budget — §2/§2.2 | **Block diagram + key parts agreed** (min-on-time verify carries to Stage 3) |
-| **3** | **Schematic capture** 🔄 *(in progress)* | Design + netlist in `SCHEMATIC.md` (done); next: custom symbols + `DreamcastPSU.kicad_sch` | ERC clean; design review |
+| **3** | **Schematic capture** ✅ *(done 2026-06-27)* | `SCHEMATIC.md` + `gen_sch.py` + `lib/DreamcastPSU.kicad_sym` → `DreamcastPSU.kicad_sch`, plot in `docs/` | **ERC clean (0/0)**, netlist verified; pin-number verify carries to Stage 5 |
 | **4** | **Simulation / paper validation** *(optional)* | Ripple/loop/thermal estimates, regulator datasheet calcs | Numbers within budget |
 | **5** | **PCB layout** | `DreamcastPSU.kicad_pcb` — fit to bay, ground strategy, EMI-aware placement/routing | Fits envelope; passes layout review |
 | **6** | **DRC / ERC / review** | Clean DRC + ERC reports, BOM finalised | 0 unwaived violations |
