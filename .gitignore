@@ -1,0 +1,38 @@
+# KiCad backups, caches & locks (keep .kicad_pcb/.sch/.pro tracked)
+*-backups/
+fp-info-cache
+*.kicad_pro.lck
+~*.lck
+*-bak
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*.kicad_prl
+
+# Fabrication / export output — regenerated from the design, not source of truth
+dist/
+production/*.zip
+production/gerbers/
+*_STALE_*
+
+# Secrets / credentials — review before removing
+.env
+.env.*
+*.key
+secret.key
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS cruft
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Python (helper/generator scripts)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
