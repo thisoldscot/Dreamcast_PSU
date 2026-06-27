@@ -233,32 +233,28 @@ and improving on them:
 
 ---
 
-## 4. Mechanical / plug-and-play — CONFIRMED envelope
+## 4. Mechanical / plug-and-play — CONFIRMED from donor STEP
 
-Board envelope and connector placement are fixed by the PSU bay:
+Outline, mounting holes, and fixed connectors are now **captured exactly** from the
+user-supplied solid `mechanical/Dreamcast_PSU_Board.step` (2026-06-27). Full detail and
+the coordinate transform live in **`mechanical/MECHANICAL.md`**; summary:
 
-- **Board outline:** **50 mm wide × 150 mm long**, **25 mm max component height**
-  (whole bay envelope — keep all parts, the USB-C receptacle, and the VH header under
-  25 mm).
-- **VH power header:** centre is **145 mm from the inlet (USB-C) edge** along the
-  150 mm length — i.e. ~5 mm from the far short edge. **Pin 1 (+3.3 V)** sits **25 mm in
-  from the left-hand edge** (looking from the top). The 6 pins at 3.96 mm pitch then
-  span x ≈ 25 → 44.8 mm across the 50 mm width. Treat this as a **hard placement
-  keep-out / anchor** in layout.
-- **Coordinate convention (top view):** origin at the inlet-edge / left corner; **+X =
-  along the 150 mm length toward the VH header**, **+Y = across the 50 mm width from the
-  left edge**. USB-C receptacle on the **inlet edge (X≈0)**; VH header centre at
-  **X ≈ 145 mm**, pin 1 at **Y = 25 mm**.
-- **Outline = original Dreamcast PSU PCB (Robot-Retro-style drop-in).** Rather than a
-  plain rectangle, the board **replicates the stock PSU board's outline within the
-  50 × 150 × 25 mm envelope**, so it **reuses all the original PSU mounting holes and the
-  on/off switch connector position** — it literally bolts into the existing bosses and
-  the console's power switch plugs straight in. This is the key "true plug-and-play"
-  requirement from the Robot-Retro reference. **[CAPTURE]** the exact outline, mounting-
-  hole coordinates, and switch-connector position/type from a donor PSU (measure or a
-  community DXF) before Stage 5 layout — the 50×150 figures are the bounding box.
-- **On/off switch connector** sits at its original location and drives the soft-enable
-  (see §3.2). USB-C receptacle on the inlet edge; VH header at the far end (X≈145 mm).
+- **Board:** **150 × 50 mm × 1.6 mm**, **25 mm max component height**. Origin = **board
+  centre**; **+X = length** (USB-C/inlet end at X = −75, VH/output end at X = +75),
+  **+Y = width** (−25 … +25), top view.
+- **Outline is NOT a plain rectangle** — it's the stock PSU shape: a 150 × 50 rectangle
+  with a **12.5 (X) × 10 (Y) mm notch removed from the inlet-end (−X) / −Y corner**
+  (region X ∈ [−75, −62.5], Y ∈ [−15, −25]). The inlet edge is thus 40 mm long. This is
+  the Robot-Retro-style drop-in shape that bolts into the stock bay.
+- **Mounting holes (M3, Ø3.4):** **2 off**, at **(−58.0, −20.0)** and **(+60.0, −20.0)** —
+  the original PSU bosses. Hard placement anchors / keep-outs.
+- **VH power header:** **6 holes Ø2.3 at 4.0 mm pitch**, X = +67.5, Y = 1/5/9/13/17/21.
+  **Pin 1 (+3.3 V) = Y = 1**; pin 6 (+12 V) = Y = 21. Fixed anchor — reserve clean wide
+  output copper at the +X end.
+- **On/off switch connector:** **2 holes Ø1.2 at 7.5 mm**, at **(−47.5, −21.5)** and
+  **(−47.5, −14.0)**, near the inlet end; drives the soft-enable (§3.2). *Electrical
+  pinout / switch type still to confirm — geometry is fixed.*
+- **USB-C receptacle** mounts on the **inlet edge (X = −75)**, clear of the corner notch.
 - **No mainboard mods:** the original mains PSU is removed and this board takes its
   place, mating the stock VH connection — no cutting, no soldering to the Dreamcast.
 - Place the **switching regulators away from the inlet/USB-C edge and toward the centre**,

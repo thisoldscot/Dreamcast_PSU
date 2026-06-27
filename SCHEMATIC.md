@@ -127,7 +127,7 @@ EN_MASTER ─► U2.EN, U3.EN, U4.EN
 ```
 | Ref | Part | Notes |
 |-----|------|-------|
-| J5 | 2-pin switch connector | console on/off switch — **[CONFIRM] pinout/type (assume latching)** |
+| J5 | 2-pin switch connector | console on/off switch. Position fixed by donor STEP (2 holes Ø1.2 @ 7.5 mm, X=−47.5). **[CONFIRM] electrical pinout / switch type (assume latching).** |
 | R20/R21 | pull-up/down + RC debounce | define SW_ON; safe default = off while floating |
 | (gate) | small logic / discrete AND | combine PG & SW_ON → EN_MASTER (or wire-AND via open-drain PG + switch pull) |
 

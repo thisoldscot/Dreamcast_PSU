@@ -26,10 +26,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Emulate but better" features (DESIGN §3.2): soft power switch (reuses the console's
   on/off switch), VIN/ON/per-rail status LEDs, and auxiliary 12 V/5 V/3V3 output headers.
 
+- Donor board STEP (`mechanical/Dreamcast_PSU_Board.step`) + extracted mechanical spec
+  (`mechanical/MECHANICAL.md`): exact 150×50×1.6 mm outline with the inlet-corner notch,
+  2× M3 mounting holes, the 6-pin VH header, and the 2-pin switch connector positions.
+
 ### Changed
 - PD strategy moved from a 12 V contract + 12 V pass-through to a 15–20 V window with a
   regulated 12 V buck, for source-independence on standard cables (resolves the Stage 1
   engineering flags).
+- Mechanical (§4) upgraded from the approximate 50×150 envelope to the **exact donor-STEP
+  geometry** (centre-origin coords, notched outline, real hole/connector positions);
+  closes the §4 `[CAPTURE]` items (only the switch electrical pinout remains open).
 - Board outline target set to **replicate the stock Dreamcast PSU PCB** (Robot-Retro-style)
   to reuse the original mounting holes + on/off switch connector; min PD source relaxed to
   ≥30 W (15 V/20 V) to match real console draw + the reference boards.
