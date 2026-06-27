@@ -58,63 +58,94 @@ runs light when an ODE is fitted; no build-time option needed.
 
 ## 2. Architecture
 
+> **Flags rolled (Stage 2 decision).** The two engineering flags from Stage 1 are now
+> resolved into the architecture: (1) **don't depend on the optional 12 V PDO** — the
+> front end requests the highest *standard* PDO in a **15–20 V window**, so the supply
+> is genuinely universal (any modern ≥45 W PD charger works on a plain 3 A cable); and
+> (2) **the 12 V rail is now its own synchronous buck**, not a VBUS pass-through, since
+> VBUS is 15–20 V. All three rails are regulated bucks → clean, source-independent
+> outputs. The 3.3 V rail uses **second-stage LC/ferrite filtering, not an LDO** (a 5 A
+> series LDO is impractical).
+
 ```
- USB-C  ──►  PD sink     ──►  Vbus (12 V neg.) ──┬─► 12 V rail  (filter / pass + protection)
- (PD src)    controller       bulk + EMI filter   │
-             (negotiate                           ├─► sync buck ──► 5 V  ──► LC/ferrite post-filter
-             12 V/15 V/20 V)                       │
-                                                   └─► sync buck ──► 3.3 V ──► LC/ferrite + (opt LDO)
-                                                                                 └► low-noise CPU/GPU rail
+ USB-C  ──►  CYPD3177 BCR  ──►  Vbus (15–20 V) ──┬─► sync buck ──► 12 V @ 2 A ─► LC/ferrite ─►┐
+ (PD src)   request 15–20 V      input EMI filter │                                            │  JST
+            highest available    + bulk + TVS     ├─► sync buck ──► 5 V  @ 5 A ─► LC/ferrite ─►┤  VH
+            PG only on success                    │                                            │  (VHR-6N)
+            (rails off if ≤12 V)                  └─► sync buck ──► 3.3 V @ 5 A ─► LC/ferrite ─►┘
+                                                                    (low-noise CPU/GPU rail)
 ```
 
-**Front end — USB-C PD sink (12 V contract, confirmed).** A standalone PD
-sink/negotiator (e.g. Infineon **CYPD3177** "EZ-PD BCR", or an HUSB238 / CH224K-class
-sink) requests a **12 V fixed profile**. 12 V lets the 12 V rail be a filtered
-pass-through and keeps both buck conversion ratios sane. Includes the CC pull-downs,
-Rd, and VBUS discharge the spec requires. The board must **not enable the rails until a
-valid 12 V contract is established** (refuse / hold in reset rather than brown-out the
-console if the source only offers 5 V — see protection).
+**Front end — USB-C PD sink (15–20 V window).** Infineon **CYPD3177 "EZ-PD BCR"** — a
+standalone, no-firmware PD 3.0 sink whose **Voltage-Min / Voltage-Max** resistor straps
+make it request the *highest available PDO inside a window*. Configured **Min = 15 V,
+Max = 20 V**: it takes 20 V if offered, else 15 V, and **only asserts power-good (and
+thus enables the rails) on a successful contract** — a 12 V-only or 5 V-only source
+leaves the rails off, so the console is never brown-out fed. Provides the CC Rd network
+and VBUS discharge per spec; current request (≥3 A) set by the I-sink straps. *(Low-cost
+alternative: a CH224K trigger requesting fixed 20 V — but it lacks the window/PG-gated
+behaviour, so the BCR is preferred for this safety-critical use.)*
 
-> **PD standards note.** 12 V is an *optional* PD fixed PDO (the guaranteed-standard
-> fixed voltages are 5 / 9 / 15 / 20 V); most quality multi-voltage chargers and power
-> banks do offer it, but not all. The pragmatic plan: target 12 V, and pick a sink
-> controller that can be configured to *also* accept **15 V or 20 V** and have the front
-> end tolerate it (the 12 V rail would then come from its own buck instead of a
-> pass-through). Decide at Stage 2 whether to require a 12 V source or to add that
-> higher-voltage fallback. Either way, requirements ship a clear "**12 V-capable USB-C
-> PD source required**" label.
+> **Why 15–20 V, not 12 V.** Standard PD fixed PDOs are 5 / 9 / **15** / **20 V** (12 V
+> is optional). Requiring ≥15 V means any spec-compliant ≥45 W charger qualifies, and at
+> **15 V / 3 A = 45 W** it runs on an ordinary (non-e-marked) USB-C cable. Bucking 12 V
+> from 15–20 V also gives a properly *regulated* 12 V rail. The trade — the 12 V rail
+> costs one more buck instead of a pass-through — is cheap and worth it. The 3.3 V buck's
+> worst-case min-on-time is at 20 V in; if it proves marginal at Stage 3, narrow the
+> window to **15 V max** (eases every ratio at the cost of slightly more input current).
 
-**Conversion topology (12 V contract):**
-- **12 V rail:** filtered pass-through of VBUS (ferrite/pi filter + bulk cap +
-  protection). Sized for the optical-GD-ROM 2 A case; idles when an ODE is fitted.
-- **5 V rail:** synchronous buck from 12 V, **5 A**.
-- **3.3 V rail:** synchronous buck from 12 V (or cascaded from 5 V to ease the ratio),
-  **5 A**. The CPU/GPU rail is the noise-sensitive one — see §3.
+**Conversion topology — three synchronous bucks from VBUS (15–20 V):**
+- **12 V @ 2 A** — sync buck (sized for optical GD-ROM; idles with an ODE).
+- **5 V @ 5 A** — sync buck.
+- **3.3 V @ 5 A** — sync buck, the noise-sensitive CPU/GPU rail (see §3).
 
-Use **modern synchronous buck regulators** (low R_DS(on) integrated FETs) for
-efficiency and low ripple. At **5 A per rail** this points at parts in the TI
-TPS5450x / TPS56x2x or MPS MP2316/MP8869-class range (4–6 A integrated-FET sync bucks
-with current limit and thermal shutdown); confirm exact parts at Stage 2 against the
-thermal budget. Avoid the classic asynchronous MP1584/LM2596 modules — too noisy and
-inefficient at these currents.
+Each rail gets a **second-stage LC / ferrite-bead post-filter** before the VH header.
+Use modern integrated-FET synchronous bucks with current limit, thermal shutdown,
+soft-start, and **frequency spread-spectrum** for low conducted EMI. Avoid asynchronous
+MP1584/LM2596 modules — too noisy and inefficient at these currents.
 
 ### 2.1 Input power budget & PD current
 
-At a 12 V contract, input current = (rail power ÷ 12 V ÷ efficiency). Worst-case *per
-rail* at ~90 % buck efficiency:
+Input current = rail power ÷ VBUS ÷ efficiency. Worst case is at the **15 V** end of the
+window (highest current); ~90 % buck efficiency:
 
-| Rail | Max out | Input @ 12 V |
-|------|---------|--------------|
-| 3.3 V @ 5 A | 16.5 W | ~1.53 A |
-| 5 V @ 5 A | 25 W | ~2.31 A |
-| 12 V @ 2 A | 24 W (pass-through) | ~2.04 A |
+| Rail | Max out | Input @ 15 V | Input @ 20 V |
+|------|---------|--------------|--------------|
+| 3.3 V @ 5 A | 16.5 W | ~1.22 A | ~0.92 A |
+| 5 V @ 5 A | 25 W | ~1.85 A | ~1.39 A |
+| 12 V @ 2 A | 24 W | ~1.78 A | ~1.33 A |
 
-The **sum of maxima (65.5 W ≈ 6.1 A at 12 V)** exceeds what a typical 12 V/3 A (36 W)
-PD source provides and approaches the 12 V/5 A (60 W) limit that needs a 5 A-rated
-cable — but, as in §1, the rails do **not** all peak together. Design intent:
-**continuous combined budget ~36–45 W** (covers real gameplay + optical GD-ROM with
-margin), with each rail individually able to reach its stated max transiently. Confirm
-the source/cable requirement in the user-facing spec at Stage 10.
+The **sum of maxima (65.5 W)** would be **~4.4 A @ 15 V / ~3.6 A @ 20 V**, but the rails
+do **not** all peak together. Design intent: **continuous combined budget ~36–45 W**
+(real gameplay + optical GD-ROM, with margin), each rail individually able to reach its
+stated max transiently. **45 W @ 15 V = 3 A → standard USB-C cable, no e-marking
+needed.** User-facing requirement (Stage 10 label): *"USB-C PD charger, ≥45 W,
+15 V or 20 V capable."*
+
+### 2.2 Part selection (candidates)
+
+| Block | Candidate | Why |
+|-------|-----------|-----|
+| **PD sink** | **Infineon CYPD3177** (EZ-PD BCR) | Standalone, no-firmware; Vmin/Vmax window request; PG-gated rail enable; up to 21 V / 100 W. Purpose-built for "barrel → USB-C PD". |
+| **All 3 bucks** | **Diodes AP64501** (3.8–40 V in, **5 A**, sync, **FSS** spread-spectrum, low IQ) | One part across all rails (set V by feedback divider) → BOM/layout reuse; 40 V rating = 2× margin over 20 V VBUS + PD transients; FSS for EMI. |
+| 12 V rail alt. | MPS **MP9151** (20 V, 4 A, PG+SS) | If a dedicated, smaller 12 V part is preferred over a derated AP64501. |
+| 5 A rail alt. | MPS **MP2349** (24 V, 6.5 A) / **MP2386** (24 V, 8 A) | More headroom on the 5 A rails if thermal margin needs it. |
+
+**Default plan: 3× AP64501** (one BOM line, three feedback-resistor sets). Pick a
+moderate Fsw (~400–700 kHz) to balance inductor size (easily <25 mm), efficiency, and
+the 20 V→3.3 V min-on-time. Verify min-on-time against the datasheet at Stage 3.
+
+**Efficiency / thermal sanity check** (per-rail max, 20 V in, ~AP64501 efficiency):
+
+| Rail | P_out | ~η | IC loss |
+|------|-------|----|---------|
+| 3.3 V @ 5 A | 16.5 W | ~87 % | ~2.5 W |
+| 5 V @ 5 A | 25 W | ~91 % | ~2.5 W |
+| 12 V @ 2 A | 24 W | ~95 % | ~1.3 W |
+
+Worst case ≈ **2.5 W per IC**, spread across a 50 × 150 mm board with copper-pour
+heatsinking + thermal vias → **no fan needed**. All-rails-max would be ~6–7 W total
+(transient only). Confirm θ_JA and hot-spot in the closed bay at Stage 8.
 
 ---
 
@@ -184,7 +215,7 @@ Each stage has a clear exit criterion before moving on.
 | # | Stage | Key outputs | Exit criterion |
 |---|-------|-------------|----------------|
 | **1** | **Requirements & research** ✅ *(done 2026-06-27)* | Rail maxima 3.3 V/5 A · 5 V/5 A · 12 V/2 A; JST VHR-6N pinout; 50×150×25 mm envelope; 12 V PD; optical+ODE | **Resolved** — spec frozen (§1, §4) |
-| **2** | **Architecture & part selection** | Chosen PD sink IC, buck ICs, topology, BOM v0, efficiency & thermal budget | Block diagram + key parts agreed |
+| **2** | **Architecture & part selection** ✅ *(done 2026-06-27)* | 15–20 V PD window (CYPD3177), 3× sync buck (AP64501), topology, BOM v0, efficiency/thermal budget — §2/§2.2 | **Block diagram + key parts agreed** (min-on-time verify carries to Stage 3) |
 | **3** | **Schematic capture** | `DreamcastPSU.kicad_sch` — PD front end, EMI filter, bucks, protection, connector | ERC clean; design review |
 | **4** | **Simulation / paper validation** *(optional)* | Ripple/loop/thermal estimates, regulator datasheet calcs | Numbers within budget |
 | **5** | **PCB layout** | `DreamcastPSU.kicad_pcb` — fit to bay, ground strategy, EMI-aware placement/routing | Fits envelope; passes layout review |

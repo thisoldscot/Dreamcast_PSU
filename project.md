@@ -28,9 +28,11 @@ model_3d:
 
 # Each entry is "Label | Value"; rendered into the site spec strip.
 specs:
-  - Input | USB-C Power Delivery, 12 V contract
+  - Input | USB-C PD, >=45 W, 15 V or 20 V capable
   - Output rails | +3.3 V @ 5 A / +5 V @ 5 A / +12 V @ 2 A
   - Connector | JST VH (VHR-6N), mates B6P-VH
+  - PD sink | CYPD3177 (15-20 V window, PG-gated)
+  - Regulators | 3x AP64501 synchronous buck (spread-spectrum)
   - Topology | Synchronous buck + multi-stage EMI filtering
   - Envelope | 50 x 150 x 25 mm, fits stock PSU bay
   - Drive support | Optical GD-ROM and ODE (GDEMU)
