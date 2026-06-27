@@ -26,14 +26,18 @@ low-noise rail for the CPU/GPU) so a 25-year-old console runs clean and cool.
 
 ## Features
 
-- **USB-C PD input** — negotiates 12 V (fallback-aware) from standard PD sources.
-- **Three regulated rails** — +3.3 V, +5 V, +12 V matched to the Dreamcast's needs.
-- **Efficient** — synchronous buck conversion, no active cooling.
-- **Low noise / EMI** — input filter, two-stage per-rail filtering, solid ground
-  strategy, optional low-noise post-regulation on the sensitive CPU/GPU rail.
-- **Protected** — input reverse/over-voltage clamp, per-rail current limit, output
-  OVP, thermal shutdown, and clean rail sequencing.
-- **Plug and play** — fits the PSU bay, mates the stock connector, no mainboard mods.
+- **Universal USB-C PD input** — any ≥30 W charger that offers 15 V or 20 V, on a
+  standard cable (negotiated by a CYPD3177 sink; rails enable only on a valid contract).
+- **Three regulated rails** — +3.3 V @ 5 A, +5 V @ 5 A, +12 V @ 2 A.
+- **Efficient** — synchronous buck conversion (spread-spectrum), no active cooling.
+- **Low noise / EMI** — input filter, two-stage per-rail filtering, solid ground strategy.
+- **GDEMU-safe 12 V** — preload + OVP clamp so the unloaded 12 V rail can't spike.
+- **Protected** — input OVP clamp, per-rail current limit, output OVP, thermal shutdown,
+  clean soft-start sequencing.
+- **Drop-in** — replicates the stock PSU outline, reusing the original mounting holes and
+  on/off switch connector; mates the stock power connector. No cutting, no soldering.
+- **Mod-friendly** — status LEDs (VIN/ON/per-rail OK) and auxiliary 12 V / 5 V / 3V3
+  output headers.
 
 ---
 
@@ -43,6 +47,7 @@ low-noise rail for the CPU/GPU) so a 25-year-old console runs clean and cool.
 |------|----------|
 | `DreamcastPSU.kicad_pro/.kicad_sch/.kicad_pcb` | KiCad 10 project (schematic + board) |
 | `DESIGN.md` | Full design brief, rail spec, EMI strategy, and the 10-stage roadmap |
+| `SCHEMATIC.md` | Stage 3 schematic design + net list (drives capture) |
 | `BOM.md` | Bill of materials (functional skeleton → filled during design) |
 | `lib/` | Project-specific symbols and footprints |
 | `images/` | Renders, photos, hero image |

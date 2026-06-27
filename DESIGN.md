@@ -30,13 +30,14 @@ design maxima (confirmed):**
 These are the **per-rail maxima the board must each tolerate**, not a simultaneous
 total. Typical real-world console draw is far lower (~15–20 W); the sum of the maxima
 (16.5 + 25 + 24 = **65.5 W**) will not occur at once. The supply is sized so any one
-rail can hit its max while the others sit at typical load. See §3.1 for the input power
+rail can hit its max while the others sit at typical load. See §2.1 for the input power
 budget and the PD-contract implication.
 
 **Build coverage (confirmed): accommodate BOTH** an **optical GD-ROM** (real 12 V
 spindle/sled load, up to ~2 A) **and an ODE** (GDEMU/MODE/USB-GDROM — 12 V rail
-near-idle). The 12 V stage is therefore sized for the full 2 A optical case and simply
-runs light when an ODE is fitted; no build-time option needed.
+near-idle). The 12 V stage is sized for the full 2 A optical case and must stay safe
+**unloaded** when an ODE is fitted (the 12 V rail draws ~0 with a GDEMU — see §3.1 for
+the no-load handling). No build-time option needed; one board covers both.
 
 ### 1.1 Mainboard power connector — CONFIRMED
 
@@ -135,6 +136,15 @@ needed.** User-facing requirement (Stage 10 label): *"USB-C PD charger, ≥45 W,
 moderate Fsw (~400–700 kHz) to balance inductor size (easily <25 mm), efficiency, and
 the 20 V→3.3 V min-on-time. Verify min-on-time against the datasheet at Stage 3.
 
+> **AP64501 light-load behaviour (important for the 12 V rail).** The AP64501 is a
+> **low-IQ auto-PFM** part (25 µA IQ): as load → 0 it pulse-skips for efficiency, which
+> *raises* light-load output ripple. The 5 V and 3.3 V rails are always loaded by the
+> console, so PFM there is a feature. **The 12 V rail can be completely unloaded (GDEMU
+> install)** — exactly the case that produces light-load ripple/overshoot "spikes". The
+> 12 V rail therefore gets dedicated no-load mitigation (preload + clamp + soft-start);
+> see **§3.1**. The part has no forced-PWM pin, so we tame it externally rather than
+> switching modes.
+
 **Efficiency / thermal sanity check** (per-rail max, 20 V in, ~AP64501 efficiency):
 
 | Rail | P_out | ~η | IC loss |
@@ -178,6 +188,49 @@ high-speed digital), so EMI control is a first-class requirement, not an afterth
 - **Thermal:** copper pours as heatsinks, thermal vias under the regulators, verify no
   hot-spot exceeds spec at worst-case load in the closed PSU bay.
 
+### 3.1 12 V no-load handling (GDEMU) — REQUIRED
+
+When an ODE (GDEMU/MODE) replaces the optical drive, the **12 V rail draws essentially
+zero current**. An auto-PFM buck (AP64501, §2.2) regulating into ~no load pulse-skips,
+and a minimum-on-time burst with little load can briefly push the output above 12 V —
+the **"power spikes if that supply isn't loaded"** the brief warns about. The Dreamcast
+mainboard is irreplaceable, so this is mitigated in **three independent layers**:
+
+1. **Permanent minimum load (preload/bleeder).** A resistor across the 12 V output draws
+   a small, constant current so the regulator never sees true zero load and PFM ripple
+   stays bounded. Start **R_pre ≈ 470 Ω** (12 V → ~25 mA, ~0.3 W); tune at Stage 8 to the
+   smallest value that keeps light-load ripple clean. Costs a little standby power — an
+   acceptable trade for a guaranteed-safe rail.
+2. **Hard output clamp (OVP).** A TVS / Zener clamp on the 12 V output (**~13–14 V**,
+   e.g. SMBJ13A) hard-limits any transient overshoot regardless of load, well below
+   anything that could stress the 12 V loads (GD-ROM motor / mods).
+3. **Controlled start + ample output cap.** Programmed soft-start and generous 12 V
+   output capacitance damp turn-on and load-step overshoot.
+
+Bench-validate the unloaded 12 V rail explicitly at Stage 8 (scope the rail with **no**
+12 V load — the GDEMU case — and confirm ripple + peak stay within spec). If the preload
+proves insufficient, the fallback is a forced-CCM-capable buck on the 12 V rail only.
+
+### 3.2 User-facing features ("emulate, but better")
+
+Drawing on the reference boards (Robot-Retro outline; RetroSix CleanPower feature set)
+and improving on them:
+
+- **Soft power switch.** A connector for the console's original **on/off switch** (kept
+  from the Robot-Retro layout) feeds a master **EN** that gates all three buck enables —
+  switch off → rails off, BCR stays alive so power returns instantly. True drop-in: the
+  console's own switch still turns it on/off. *(Switch connector type/pinout: [CONFIRM]
+  from the donor PSU — assume a 2-pin latching switch for now.)*
+- **Status LEDs.** Per-rail **power-good "OK" LED** (from each buck's PG / rail-present),
+  plus **VIN-present** and **ON** indicators — quick visual diagnosis without a meter.
+- **Auxiliary output headers for mods.** Small tap headers on each rail (e.g. **12 V**,
+  **5 V**, **3V3**) so mods (fans, ODEs, LEDs, optical-drive emulators) draw from the
+  regulated rails instead of being spliced into the console. Aux draw counts against that
+  rail's budget; silkscreen the per-rail aux limit.
+- **Universal source.** Per §2: any **≥30 W** USB-C PD charger that provides 15 V or 20 V
+  (45 W recommended for heavy aux use), on a standard cable — matches/beats the reference
+  boards' "30 W+" claim while keeping the 5 A rail headroom.
+
 ---
 
 ## 4. Mechanical / plug-and-play — CONFIRMED envelope
@@ -196,15 +249,24 @@ Board envelope and connector placement are fixed by the PSU bay:
   along the 150 mm length toward the VH header**, **+Y = across the 50 mm width from the
   left edge**. USB-C receptacle on the **inlet edge (X≈0)**; VH header centre at
   **X ≈ 145 mm**, pin 1 at **Y = 25 mm**.
+- **Outline = original Dreamcast PSU PCB (Robot-Retro-style drop-in).** Rather than a
+  plain rectangle, the board **replicates the stock PSU board's outline within the
+  50 × 150 × 25 mm envelope**, so it **reuses all the original PSU mounting holes and the
+  on/off switch connector position** — it literally bolts into the existing bosses and
+  the console's power switch plugs straight in. This is the key "true plug-and-play"
+  requirement from the Robot-Retro reference. **[CAPTURE]** the exact outline, mounting-
+  hole coordinates, and switch-connector position/type from a donor PSU (measure or a
+  community DXF) before Stage 5 layout — the 50×150 figures are the bounding box.
+- **On/off switch connector** sits at its original location and drives the soft-enable
+  (see §3.2). USB-C receptacle on the inlet edge; VH header at the far end (X≈145 mm).
 - **No mainboard mods:** the original mains PSU is removed and this board takes its
   place, mating the stock VH connection — no cutting, no soldering to the Dreamcast.
 - Place the **switching regulators away from the inlet/USB-C edge and toward the centre**,
   keeping their switch-node loops clear of the long board edges; reserve the far end
-  around the VH header for clean, wide output copper.
-- Mounting: locate hole positions from the bay's mounting bosses (capture exact
-  positions when the donor PSU is measured; add to this section before layout).
-- Silkscreen: rail labels + polarity at the VH header, and a clear "**USB-C PD —
-  12 V-capable source required**" marking near the inlet.
+  around the VH header for clean, wide output copper. (Cf. the Robot-Retro layout: three
+  inductors clustered mid-board, VH header on the end — a good template.)
+- Silkscreen: rail labels + polarity at the VH header, aux-header limits, status-LED
+  legends, and a clear "**USB-C PD — ≥30 W, 15 V/20 V capable**" marking near the inlet.
 
 ---
 
@@ -216,7 +278,7 @@ Each stage has a clear exit criterion before moving on.
 |---|-------|-------------|----------------|
 | **1** | **Requirements & research** ✅ *(done 2026-06-27)* | Rail maxima 3.3 V/5 A · 5 V/5 A · 12 V/2 A; JST VHR-6N pinout; 50×150×25 mm envelope; 12 V PD; optical+ODE | **Resolved** — spec frozen (§1, §4) |
 | **2** | **Architecture & part selection** ✅ *(done 2026-06-27)* | 15–20 V PD window (CYPD3177), 3× sync buck (AP64501), topology, BOM v0, efficiency/thermal budget — §2/§2.2 | **Block diagram + key parts agreed** (min-on-time verify carries to Stage 3) |
-| **3** | **Schematic capture** | `DreamcastPSU.kicad_sch` — PD front end, EMI filter, bucks, protection, connector | ERC clean; design review |
+| **3** | **Schematic capture** 🔄 *(in progress)* | Design + netlist in `SCHEMATIC.md` (done); next: custom symbols + `DreamcastPSU.kicad_sch` | ERC clean; design review |
 | **4** | **Simulation / paper validation** *(optional)* | Ripple/loop/thermal estimates, regulator datasheet calcs | Numbers within budget |
 | **5** | **PCB layout** | `DreamcastPSU.kicad_pcb` — fit to bay, ground strategy, EMI-aware placement/routing | Fits envelope; passes layout review |
 | **6** | **DRC / ERC / review** | Clean DRC + ERC reports, BOM finalised | 0 unwaived violations |

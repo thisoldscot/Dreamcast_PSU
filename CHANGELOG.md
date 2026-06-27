@@ -18,9 +18,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and **all three rails are synchronous bucks** (default 3× Diodes AP64501, spread-spectrum)
   with per-rail LC/ferrite post-filters — no 5 A LDO. Efficiency/thermal budget added (§2).
 
+- Stage 3 schematic design (`SCHEMATIC.md`): block diagram, per-block component plan, and
+  net list for the PD front end, three bucks, post-filters, protection, soft power switch,
+  status LEDs, aux headers, and the VH output header — the spec capture is built from.
+- GDEMU 12 V no-load mitigation (DESIGN §3.1): permanent 470 Ω preload + SMBJ13A OVP clamp
+  + slow soft-start, since the AP64501 is auto-PFM and the 12 V rail can be fully unloaded.
+- "Emulate but better" features (DESIGN §3.2): soft power switch (reuses the console's
+  on/off switch), VIN/ON/per-rail status LEDs, and auxiliary 12 V/5 V/3V3 output headers.
+
 ### Changed
 - PD strategy moved from a 12 V contract + 12 V pass-through to a 15–20 V window with a
   regulated 12 V buck, for source-independence on standard cables (resolves the Stage 1
   engineering flags).
+- Board outline target set to **replicate the stock Dreamcast PSU PCB** (Robot-Retro-style)
+  to reuse the original mounting holes + on/off switch connector; min PD source relaxed to
+  ≥30 W (15 V/20 V) to match real console draw + the reference boards.
 
 ### Fixed
