@@ -11,7 +11,8 @@ Label-driven netlist (same toolchain/conventions as the Timegrapher generators):
 
 Architecture (see SCHEMATIC.md / DESIGN.md):
   USB-C(J1) -> input filter -> CYPD3177(U1) negotiates highest PDO, drives FET_EN
-  -> P-FET load switch(Q1) gated by FET_EN AND the console latching switch(J5)
+  -> P-FET load switch(Q1) driven directly by FET_EN (slew-rate soft-start),
+     gated by the console latching switch(J5) in series with the gate-drive line
   -> VIN_SW -> three AP64501 bucks (U2 5V, U3 3V3, U4 12V) -> ferrite post-filters
   -> VH header(J2). 12V has preload(R) + OVP TVS for the unloaded GDEMU case.
 
@@ -130,6 +131,7 @@ FP = dict(
     cb="Capacitor_SMD:C_1210_3225Metric",
     led="LED_SMD:LED_0805_2012Metric",
     smb="Diode_SMD:D_SMB",
+    sod="Diode_SMD:D_SOD-123",
     sot="Package_TO_SOT_SMD:SOT-23",
     fb="Inductor_SMD:L_0805_2012Metric",
     ind="Inductor_SMD:L_12x12mm_H8mm",
@@ -186,17 +188,26 @@ R("R9", "470", "FAULT", "FLED")
 place("Device", "LED", "D2", "FAULT", FP["led"], *cell(), {"2": "FLED", "1": "GND"})
 
 # ===========================================================================
-# Load switch: VBUS_FILT --Q1(P)--> VIN_SW, gated by FET_EN AND console switch J5
+# Load switch: VBUS_FILT --Q1(P)--> VIN_SW.  Per DS 002-25383 (Rev.*C) the
+# VBUS_FET_EN pin is a SLEW-RATE-CONTROLLED PMOS gate driver, driven 0<->VBUS,
+# meant to drive the PFET gate directly through a series resistor (the DS ref.
+# circuit ties a ~50k Rgs gate->source).  We drive Q1 directly and gate it with
+# the console latching switch J5 IN SERIES with the gate-drive line:
+#   switch OPEN  -> gate held at source by Rgs  -> Q1 OFF (system off)
+#   switch CLOSED-> VBUS_FET_EN drives the gate -> Q1 ON only on a valid contract
+# This preserves the IC's slew-rate soft-start and removes the old 2N7002 hack
+# (whose gate saw the full 20V VBUS, at the 2N7002 +/-20V Vgs abs-max).
+# D6 clamps Q1 Vgs to ~15V so it stays inside the PFET +/-20V Vgs limit at 20V.
 # ===========================================================================
-place("Device", "Q_PMOS", "Q1", "DMP3017", FP["sot"], *cell(),
-      {"S": "VBUS_FILT", "G": "GATE1", "D": "VIN_SW"})
-R("R5", "100k", "GATE1", "VBUS_FILT")           # default OFF
-place("Device", "Q_NMOS", "Q2", "2N7002", FP["sot"], *cell(),
-      {"D": "GATE1", "G": "EN_FET", "S": "GND"})
-R("R6", "100k", "EN_FET", "GND")                # default OFF while floating
+place("Device", "Q_PMOS", "Q1", "DMP4015SFG", FP["sot"], *cell(),
+      {"S": "VBUS_FILT", "G": "GATE1", "D": "VIN_SW"})   # 40V P-ch (Vds margin over TVS clamp)
+R("R5", "51k", "GATE1", "VBUS_FILT")            # Rgs - default OFF (DS ref. uses ~50k)
+place("Device", "D_Zener", "D6", "BZT52C15", FP["sod"], *cell(),
+      {"1": "VBUS_FILT", "2": "GATE1"})         # 15V Vgs clamp: K=source, A=gate
+R("R6", "10k", "GATE1", "GATE_DRV")             # Rg series gate resistor
 place("Connector_Generic", "Conn_01x02", "J5", "PWR-SW",
       "DreamcastPSU:Switch_2P_P7.50mm", *cell(),
-      {"1": "FET_EN", "2": "EN_FET"})           # latching SPST in series; donor 7.5mm fp
+      {"1": "FET_EN", "2": "GATE_DRV"})         # latching SPST in series w/ gate drive
 C("C6", "100uF/35V", "VIN_SW", "GND", big=True) # bulk after the switch
 C("C7", "10uF/35V", "VIN_SW", "GND", big=True)
 
@@ -207,29 +218,35 @@ R("R8", "20k", "EN_BK", "GND")
 # ===========================================================================
 # Three AP64501 bucks
 # ===========================================================================
-def buck(uref, val, vout, lx, bst, fb, cmp, ss, rtop, rbot, lval):
+# Component values per Diodes DS41980 Rev.5 Table 1 (recommended sets for the
+# exact output voltages), R2(bottom)=22.1k base; FB ratio Vout=0.8*(1+rtop/rbot).
+# COMP = series rc+cc (DS R5/C5) with parallel cp (DS C6); SS via DS Eq.7 Css=5.3*tss.
+def buck(uref, val, vout, lx, bst, fb, cmp, ss, rtop, rbot, lval, rc, cc, cp, css):
     place("DreamcastPSU", "AP64501", uref, "AP64501", "", *cell(), {
         "1": bst, "2": "VIN_SW", "3": "EN_BK", "4": ss, "5": fb, "6": cmp,
         "7": "GND", "8": lx, "9": "GND"})
     C("C_%s_in" % uref, "10uF/35V", "VIN_SW", "GND", big=True)
     C("C_%s_bst" % uref, "0.1uF", bst, lx)
     place("Device", "L", "L_%s" % uref, lval, FP["ind"], *cell(), {"1": lx, "2": vout})
-    C("C_%s_o1" % uref, "22uF/25V", vout, "GND", big=True)
+    C("C_%s_o1" % uref, "22uF/25V", vout, "GND", big=True)   # 3x22uF output (DS Table 1 C2)
     C("C_%s_o2" % uref, "22uF/25V", vout, "GND", big=True)
+    C("C_%s_o3" % uref, "22uF/25V", vout, "GND", big=True)
     R("R_%s_t" % uref, rtop, vout, fb)
     R("R_%s_b" % uref, rbot, fb, "GND")
-    R("R_%s_c" % uref, "10k", cmp, "%s_cz" % uref)
-    C("C_%s_c" % uref, "2.2nF", "%s_cz" % uref, "GND")
-    C("C_%s_ss" % uref, "10nF", ss, "GND")
+    R("R_%s_c" % uref, rc, cmp, "%s_cz" % uref)              # COMP series R (DS R5)
+    C("C_%s_c" % uref, cc, "%s_cz" % uref, "GND")            # COMP series C (DS C5)
+    C("C_%s_cp" % uref, cp, cmp, "GND")                      # COMP parallel C (DS C6)
+    C("C_%s_ss" % uref, css, ss, "GND")                      # soft-start cap (DS Eq.7)
 
-# 5V0 @ 5A : FB 0.8V, 100k/19.1k -> 5.0V
-buck("U2", "5V0", "+5V0", "LX5", "BST5", "FB5", "CMP5", "SS5", "100k", "19.1k", "3.3uH")
-# 3V3 @ 5A : 100k/32.4k -> 3.3V  (verify 20V->3.3V min-on-time; cap PD to 15V if marginal)
-buck("U3", "3V3", "+3V3", "LX3", "BST3", "FB3", "CMP3", "SS3", "100k", "32.4k", "2.2uH")
-# 12V0 @ 2A : 100k/7.15k -> 12.0V ; slower SS for controlled ramp (GDEMU)
-buck("U4", "12V", "+12V0", "LX12", "BST12", "FB12", "CMP12", "SS12", "100k", "7.15k", "8.2uH")
-# 12V over-spec SS cap (override the 10nF placed by buck() with extra)
-C("C_U4_ss2", "22nF", "SS12", "GND")
+# 5V0 @ 5A : 115k/22.1k -> 4.96V ; L=3.3uH (shared w/ 3V3), COMP 15.8k/2.7nF/33pF, tss~4ms
+buck("U2", "5V0", "+5V0", "LX5", "BST5", "FB5", "CMP5", "SS5",
+     "115k", "22.1k", "3.3uH", "15.8k", "2.7nF", "33pF", "22nF")
+# 3V3 @ 5A : 69.8k/22.1k -> 3.33V ; 20V->3.3V t_on=289ns >> 100ns min (VALIDATED, window OK)
+buck("U3", "3V3", "+3V3", "LX3", "BST3", "FB3", "CMP3", "SS3",
+     "69.8k", "22.1k", "3.3uH", "10.5k", "2.7nF", "56pF", "22nF")
+# 12V0 @ 2A : 309k/22.1k -> 11.99V ; L=10uH ; slow SS 47nF (~9ms) for GDEMU no-load ramp
+buck("U4", "12V", "+12V0", "LX12", "BST12", "FB12", "CMP12", "SS12",
+     "309k", "22.1k", "10uH", "37.4k", "2.7nF", "15pF", "47nF")
 
 # ---- 12V no-load (GDEMU) mitigation: preload + OVP clamp -------------------
 R("R20", "470/0.5W", "+12V0", "GND")                 # permanent min-load

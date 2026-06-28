@@ -58,7 +58,7 @@ USB-C(J1) VBUS ─ F1 ─ FB1 ─ VBUS_FILT ─┬─ C1‖C2 bulk + D1 TVS(SMBJ
    CC1/CC2 ──► U1 CYPD3177 (standalone). Config dividers off VDDD(3.3V):
                VBUS_MIN(1)=15V[R1/R2], VBUS_MAX(2)→VDDD=20V, ISNK_COARSE(5)=2A[R3/R4],
                ISNK_FINE(6)→GND. U1.VDC_OUT(11) monitors VIN_SW.
-               U1.VBUS_FET_EN(3) ─ J5(switch) ─ Q2 ─ Q1.gate ;  U1.FAULT(9) ─ R9 ─ D2(LED)
+               U1.VBUS_FET_EN(3) ─ J5(switch) ─ R6 ─ Q1.gate (D6 Vgs-clamp);  U1.FAULT(9) ─ R9 ─ D2(LED)
 ```
 
 | Ref | Part | Notes |
@@ -72,8 +72,8 @@ USB-C(J1) VBUS ─ F1 ─ FB1 ─ VBUS_FILT ─┬─ C1‖C2 bulk + D1 TVS(SMBJ
 | **D1** | TVS SMBJ22A | clamps PD transients on VBUS_FILT |
 
 **Behaviour:** U1 negotiates and requests the highest available PDO (15 V or 20 V on a
-≥30 W charger). On a valid contract it asserts `VBUS_FET_EN`, which — **AND-ed with the
-console switch (§4)** — turns on the Q1 load switch to power `VIN_SW`. An inadequate
+≥30 W charger). On a valid contract it asserts `VBUS_FET_EN`, which — **gated in series
+by the console switch (§4)** — turns on the Q1 load switch to power `VIN_SW`. An inadequate
 source (5 V/9 V/12 V-only) → no high-voltage contract → load switch stays off → rails off.
 
 ---
@@ -93,39 +93,51 @@ U[x].COMP ─ Rc-Cc ─ GND                  └─ (rail) ─► post-filter (�
 U[x].SS ─ Css ─ GND
 ```
 *(Exact refs are in `gen_sch.py` / the exported BOM: per rail `L_Ux`, `C_Ux_in`,
-`C_Ux_o1/o2`, `R_Ux_t/_b`, `R_Ux_c`+`C_Ux_c`, `C_Ux_ss`, `C_Ux_bst`.)*
+`C_Ux_o1/o2/o3`, `R_Ux_t/_b`, `R_Ux_c`+`C_Ux_c`+`C_Ux_cp` (COMP), `C_Ux_ss`, `C_Ux_bst`.)*
+
+> **Values validated against DS41980 Rev.5 Table 1 (Stage 4, 2026-06-28).** The
+> component sets below are the datasheet's recommended values for these exact output
+> voltages (R2 = 22.1 k base, Vout = 0.8·(1+Rtop/Rbot); COMP = Rc·Cc series + Cp parallel;
+> Css = 5.3·tss[ms]). Output cap is **3×22 µF** per rail to match the table (the COMP
+> values assume it). f_sw = 570 kHz fixed, Vref = 0.8 V, t_on(min) = 100 ns.
 
 ### 2a. +5 V0 @ 5 A — U2 (AP64501)
 | Ref | Value |
 |-----|-------|
 | U2 | AP64501 |
-| L2 | ~3.3 µH, Isat > 7 A, shielded |
-| C5 (Cin) | 10 µF / 35 V MLCC ×2 |
-| C6 (Cout) | 22 µF / 25 V MLCC ×2 |
-| R5/R6 (FB) | set 5.0 V (e.g. 100 k / 19.1 k → Vfb 0.8 V) |
-| C7 (SS), C8 (BST), R7 (RT) | per datasheet |
+| L_U2 | **3.3 µH**, Isat > 7 A, shielded (shared part with 3V3) |
+| C_U2_in | 10 µF / 35 V MLCC |
+| C_U2_o1/o2/o3 | 22 µF / 25 V MLCC ×3 |
+| R_U2_t / R_U2_b (FB) | **115 k / 22.1 k → 4.96 V** |
+| COMP R_U2_c / C_U2_c / C_U2_cp | **15.8 k / 2.7 nF / 33 pF** |
+| C_U2_ss | **22 nF** (t_ss ≈ 4 ms) |
+| ΔI_L @20 V | ~1.99 A (40 % of 5 A); peak ~6.0 A → Isat ≥ 7 A |
 
 ### 2b. +3V3 @ 5 A — U3 (AP64501), low-noise CPU/GPU rail
 | Ref | Value |
 |-----|-------|
 | U3 | AP64501 |
-| L3 | ~2.2–3.3 µH, Isat > 7 A, shielded |
-| C10 (Cin) | 10 µF / 35 V ×2 |
-| C11 (Cout) | 22 µF / 25 V ×2 (+ extra bulk; tightest ripple of the three) |
-| R10/R11 (FB) | set 3.3 V (e.g. 100 k / 32.4 k) |
-| — | **Worst-case 20 V→3.3 V min-on-time** — verify; if marginal cap PD window at 15 V |
+| L_U3 | **3.3 µH**, Isat > 7 A, shielded |
+| C_U3_in | 10 µF / 35 V |
+| C_U3_o1/o2/o3 | 22 µF / 25 V ×3 |
+| R_U3_t / R_U3_b (FB) | **69.8 k / 22.1 k → 3.33 V** |
+| COMP R_U3_c / C_U3_c / C_U3_cp | **10.5 k / 2.7 nF / 56 pF** |
+| C_U3_ss | **22 nF** |
+| **Min-on-time** | **VALIDATED:** 3.3/20 V → t_on = 289 ns (262 ns @ f_sw,max) ≫ 100 ns → **2.6× margin; 15–20 V window kept** |
 
 ### 2c. +12 V0 @ 2 A — U4 (AP64501), GDEMU-safe
 | Ref | Value |
 |-----|-------|
 | U4 | AP64501 |
-| L4 | ~6.8–10 µH, Isat > 3.5 A |
-| C15 (Cin) | 10 µF / 35 V ×2 |
-| C16 (Cout) | 22 µF / 25 V ×2 **+ extra bulk** (damps light-load step) |
-| R15/R16 (FB) | set 12.0 V (e.g. 100 k / 7.15 k) |
-| **R17 (preload)** | **470 Ω / 0.5 W across +12V0** — permanent min-load (§3.1.1) |
-| **D4 (OVP)** | **SMBJ13A TVS** +12V0 → GND — hard clamp (§3.1.2) |
-| C17 (SS) | **larger** soft-start cap — slow, controlled 12 V ramp |
+| L_U4 | **10 µH**, Isat > 3.5 A |
+| C_U4_in | 10 µF / 35 V |
+| C_U4_o1/o2/o3 | 22 µF / 25 V ×3 (damps light-load step) |
+| R_U4_t / R_U4_b (FB) | **309 k / 22.1 k → 11.99 V** |
+| COMP R_U4_c / C_U4_c / C_U4_cp | **37.4 k / 2.7 nF / 15 pF** |
+| **R20 (preload)** | **470 Ω / 0.5 W across +12V0** — permanent min-load (§3.1.1) |
+| **D3 (OVP)** | **SMBJ13A TVS** +12V0 → GND — hard clamp (§3.1.2) |
+| C_U4_ss | **47 nF** (t_ss ≈ 9 ms) — slow, controlled 12 V ramp for the GDEMU no-load case |
+| ΔI_L @20 V | ~0.84 A (42 % of 2 A); peak ~2.4 A |
 
 ---
 
@@ -155,27 +167,36 @@ stock PSU). To honour that **and** protect a 25-year-old switch, the heavy curre
 through a P-FET load switch (Q1); the switch itself only makes/breaks a signal-level
 gate path, and Q1's controlled turn-on limits inrush into the buck input caps.
 
+> **Redesigned in Stage 4 (2026-06-28) per DS 002-25383.** `VBUS_FET_EN` is documented as
+> a **slew-rate-controlled PMOS gate driver** (drives 0 V↔VBUS_IN, ≤5 V/µs) meant to drive
+> the PFET gate **directly through a series resistor**, with a ~50 k gate→source pull-up in
+> the reference circuit. So Q1 is now driven directly (the IC's slew control *is* the
+> soft-start), and the console switch sits **in series in that gate-drive line**. This
+> **removes the old Q2 (2N7002)**, whose gate previously saw the full 20 V VBUS — right at
+> the 2N7002 ±20 V Vgs abs-max with no margin — and which defeated the IC's soft-start.
+
 ```
-VBUS_FILT ─ Q1(P-FET, S→D) ─ VIN_SW              R5: Q1 gate pull-up to VBUS_FILT (default OFF)
-Q1.gate ← Q2(N-FET).drain
-Q2.gate ← EN_FET ← J5(switch).2 ;  J5.1 ← U1.VBUS_FET_EN ;  R6: EN_FET pull-down (default OFF)
+VBUS_FILT ─ Q1(P-FET, S→D) ─ VIN_SW
+Q1.gate(GATE1) ← R6(Rg) ← J5(switch).2 ;  J5.1 ← U1.VBUS_FET_EN
+R5(Rgs 51k): GATE1 → VBUS_FILT (default OFF)   D6(15 V zener): GATE1↔VBUS_FILT (Vgs clamp)
 ```
 | Ref | Part | Notes |
 |-----|------|-------|
-| J5 | 2-pin switch connector | console on/off **latching** switch in series between `VBUS_FET_EN` and `EN_FET`. Position fixed by donor STEP (Ø1.2 @ 7.5 mm, X=−47.5). |
-| Q1 | P-ch MOSFET (e.g. DMP3017) | high-side load switch, ≥ 30 V, ≥ 5 A, low Rds(on) |
-| Q2 | N-ch MOSFET (2N7002) | level shifts the enable to Q1's gate |
-| R5 | 100 k | Q1 gate pull-up → default OFF |
-| R6 | 100 k | `EN_FET` pull-down → OFF while floating (safe) |
+| J5 | 2-pin switch connector | console on/off **latching** switch **in series with the gate drive** (`VBUS_FET_EN`→`GATE_DRV`). Open ⇒ Rgs holds Q1 off. Position fixed by donor STEP (Ø1.2 @ 7.5 mm, X=−47.5). |
+| Q1 | P-ch MOSFET **DMP4015SFG** | high-side load switch, **40 V** (Vds margin over the SMBJ22A clamp), ±20 V Vgs, low Rds(on). ~0.1 W cont / ~0.3 W @ 4.4 A peak in SOT-23 — give it copper at layout. |
+| R5 | **51 k** | Rgs, Q1 gate→source pull-up → default OFF (DS ref. uses ~50 k) |
+| R6 | **10 k** | Rg, series gate resistor between the switch and Q1.gate |
+| D6 | **BZT52C15 (15 V zener)** | Q1 Vgs clamp (K=source, A=gate): at 20 V VBUS Vgs is held to ≈ −15 V, inside the ±20 V limit, while still fully enhancing Q1 |
 
-Switch **closed** + valid contract → Q1 on → `VIN_SW` live → bucks enable (via `EN_BK`).
-Switch **open** → Q1 off → all rails off; U1 stays powered for instant restart.
+Switch **closed** + valid contract → `VBUS_FET_EN` pulls GATE1 low (slew-rate ramp) → Q1
+on → `VIN_SW` live → bucks enable (via `EN_BK`). **No contract** → `VBUS_FET_EN` high
+(VBUS) → Q1 off. Switch **open** → GATE1 pulled to source by Rgs → Q1 off regardless;
+U1 stays powered for instant restart.
 
 > *Flag:* if you'd rather the bare console switch sit **directly** in the power line
-> (no FET), populate J5 in series with `VBUS_FILT`→`VIN_SW` and DNP Q1/Q2 — but then the
+> (no FET), populate J5 in series with `VBUS_FILT`→`VIN_SW` and DNP Q1 — but then the
 > aged contacts carry full rail current and see capacitor inrush. The load-switch route
-> is recommended. Also confirm `VBUS_FET_EN` is push-pull (assumed); if open-drain, add a
-> pull-up to VDDD.
+> is recommended.
 
 ---
 
@@ -193,8 +214,8 @@ AP64501 has **no PG pin**, so each rail-OK LED is a simple rail-present indicato
 | D13 | 3V3 OK | `+3V3_O` via R33 |
 | D14 | 12 V0 OK | `+12V0_O` via R34 |
 
-Plus **D2 = FAULT** (driven from U1.FAULT open-drain via R4 to VDDD). Series resistors
-sized for ~1–2 mA (low draw).
+Plus **D2 = FAULT** — U1.FAULT(9) is **driven active-HIGH** on a fault (DS 4.1), so the
+LED runs `FAULT → R9 → D2 → GND` and lights on fault. Series resistors sized for ~1–2 mA.
 
 ---
 
@@ -224,15 +245,22 @@ three GND pins to the ground pour with multiple vias.
 
 ---
 
-## 8. Open items (carried to Stage 4/5)
+## 8. Open items
 - ~~**Pin-number verify**~~ **DONE (2026-06-28):** AP64501 (DS41980 Rev.5) and CYPD3177
   (DS 002-25383 Rev.*C) pin numbers verified against the datasheets; symbols corrected.
-- **AP64501** exact FB ratios at the real Vref; COMP RC and SS values vs datasheet/loop.
-- **20 V→3.3 V min-on-time** check (U3) — may cap the PD request at 15 V.
-- **CYPD3177** `VBUS_FET_EN` is a PFET gate driver swinging 0 V↔VBUS_IN (DS 4.1.2) — the
-  J5/Q2 enable logic must tolerate the VBUS-level high; confirm levels in Stage 4. Also
-  decide whether a VBUS UVLO is wanted to hard-guarantee ≥15 V before enabling (currently
-  relies on the PD contract + the EN_BK divider on the bucks).
+- ~~**AP64501 FB ratios / COMP / SS values**~~ **DONE — Stage 4 (2026-06-28):** adopted
+  DS41980 Rev.5 Table 1 recommended sets for 3.3/5/12 V (FB Rtop/22.1 k, COMP Rc·Cc + Cp,
+  Css from Eq.7); output cap raised to 3×22 µF to match the table (see §2).
+- ~~**20 V→3.3 V min-on-time**~~ **DONE — PASS:** t_on = 289 ns (262 ns @ 630 kHz) vs the
+  100 ns spec min ⇒ 2.6× margin. **The 15–20 V window is kept; PD is not capped at 15 V.**
+- ~~**`VBUS_FET_EN` VBUS-level swing / Q2 Vgs**~~ **RESOLVED — Stage 4:** Q2 removed; Q1 is
+  now driven directly by the slew-rate-controlled PFET driver, the console switch is in
+  series in the gate line, and a 15 V zener (D6) clamps Q1's Vgs inside ±20 V at 20 V VBUS
+  (see §4).
+- **Carried to Stage 5 (layout):** give Q1 and the three bucks copper-pour heatsinking +
+  thermal vias (≈2.5 W/IC worst case, §2.2); a UVLO on VBUS is optional (rail enable
+  already relies on the PD contract + the `EN_BK` divider). Confirm the JST VH board-side
+  part (top B6P-VH vs side S6B-VH) at placement.
 - **Switch (J5)** electrical pinout / latching confirmed by user (geometry fixed by STEP).
 
 ## 9. Capture method — DONE

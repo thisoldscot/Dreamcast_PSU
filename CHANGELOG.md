@@ -46,6 +46,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CYPD3177 DS 002-25383 Rev.*C + QFN assembly note). CYPD3177 PD window/current now set by
   four config dividers (VBUS_MIN=15 V, VBUS_MAX=20 V, ISNK_COARSE=2 A, ISNK_FINE=+0) per
   the datasheet Table 2/3, replacing the placeholder HPI pull-ups.
+- **Stage 4 (paper validation)** against DS41980 Rev.5: per-rail buck component sets
+  adopted from Table 1 — FB dividers (115 k/22.1 k → 5 V, 69.8 k/22.1 k → 3.3 V,
+  309 k/22.1 k → 12 V), per-rail COMP (Rc·Cc + parallel Cp) and soft-start caps (Eq.7),
+  inductors 3.3 µH (5 V & 3V3) / 10 µH (12 V), and output cap raised to **3×22 µF/rail**.
+  Min-on-time validated: 20 V→3.3 V t_on = 289 ns ≫ 100 ns spec (2.6× margin) — the
+  **15–20 V PD window is kept** (no 15 V cap). Ripple/peak/thermal numbers in budget.
 
 ### Changed
 - PD strategy moved from a 12 V contract + 12 V pass-through to a 15–20 V window with a
@@ -67,3 +73,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was 4 (really 18), VBUS_FET_EN 12 (really 3), FAULT 14 (really 9), CC2 18 (really 14).
   Front-end re-wired: VBUS_IN straight from VBUS_FILT (dropped the lossy 1k series),
   FAULT LED flipped to active-HIGH, `VBUS_CHIP` net removed.
+- **Load switch redesigned (Stage 4)** per DS 002-25383: `VBUS_FET_EN` is a slew-rate-
+  controlled PFET gate driver, so Q1 (now a 40 V **DMP4015SFG**) is driven directly with
+  the console switch in series in the gate line, and a 15 V zener (**D6, BZT52C15**) clamps
+  Q1's Vgs inside ±20 V at 20 V VBUS. **Removed Q2 (2N7002)** — its gate previously saw the
+  full 20 V VBUS (at the 2N7002 ±20 V Vgs abs-max) and it defeated the IC's soft-start.

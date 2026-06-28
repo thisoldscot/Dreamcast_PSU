@@ -92,8 +92,9 @@ behaviour, so the BCR is preferred for this safety-critical use.)*
 > **15 V / 3 A = 45 W** it runs on an ordinary (non-e-marked) USB-C cable. Bucking 12 V
 > from 15–20 V also gives a properly *regulated* 12 V rail. The trade — the 12 V rail
 > costs one more buck instead of a pass-through — is cheap and worth it. The 3.3 V buck's
-> worst-case min-on-time is at 20 V in; if it proves marginal at Stage 3, narrow the
-> window to **15 V max** (eases every ratio at the cost of slightly more input current).
+> worst-case min-on-time is at 20 V in; **Stage 4 checked this and it passes** — t_on =
+> 289 ns (262 ns at f_sw,max 630 kHz) vs the AP64501's 100 ns minimum, a 2.6× margin, so
+> the full **15–20 V window is kept** (no need to narrow to 15 V).
 
 **Conversion topology — three synchronous bucks from VBUS (15–20 V):**
 - **12 V @ 2 A** — sync buck (sized for optical GD-ROM; idles with an ODE).
@@ -132,9 +133,10 @@ needed.** User-facing requirement (Stage 10 label): *"USB-C PD charger, ≥45 W,
 | 12 V rail alt. | MPS **MP9151** (20 V, 4 A, PG+SS) | If a dedicated, smaller 12 V part is preferred over a derated AP64501. |
 | 5 A rail alt. | MPS **MP2349** (24 V, 6.5 A) / **MP2386** (24 V, 8 A) | More headroom on the 5 A rails if thermal margin needs it. |
 
-**Default plan: 3× AP64501** (one BOM line, three feedback-resistor sets). Pick a
-moderate Fsw (~400–700 kHz) to balance inductor size (easily <25 mm), efficiency, and
-the 20 V→3.3 V min-on-time. Verify min-on-time against the datasheet at Stage 3.
+**Default plan: 3× AP64501** (one BOM line, three feedback-resistor sets). Fsw is
+**fixed at 570 kHz** (no RT pin) — verified at Stage 4 to give a comfortable inductor
+size (3.3–10 µH) and a 2.6× min-on-time margin at the 20 V→3.3 V worst case. Per-rail
+values are taken from DS41980 Rev.5 Table 1 (see `SCHEMATIC.md` §2).
 
 > **AP64501 light-load behaviour (important for the 12 V rail).** The AP64501 is a
 > **low-IQ auto-PFM** part (25 µA IQ): as load → 0 it pulse-skips for efficiency, which
@@ -277,7 +279,7 @@ Each stage has a clear exit criterion before moving on.
 | **1** | **Requirements & research** ✅ *(done 2026-06-27)* | Rail maxima 3.3 V/5 A · 5 V/5 A · 12 V/2 A; JST VHR-6N pinout; 50×150×25 mm envelope; 12 V PD; optical+ODE | **Resolved** — spec frozen (§1, §4) |
 | **2** | **Architecture & part selection** ✅ *(done 2026-06-27)* | 15–20 V PD window (CYPD3177), 3× sync buck (AP64501), topology, BOM v0, efficiency/thermal budget — §2/§2.2 | **Block diagram + key parts agreed** (min-on-time verify carries to Stage 3) |
 | **3** | **Schematic capture** ✅ *(done 2026-06-27)* | `SCHEMATIC.md` + `gen_sch.py` + `lib/DreamcastPSU.kicad_sym` → `DreamcastPSU.kicad_sch`, plot in `docs/` | **ERC clean (0/0)**, netlist verified; pin-number verify carries to Stage 5 |
-| **4** | **Simulation / paper validation** *(optional)* | Ripple/loop/thermal estimates, regulator datasheet calcs | Numbers within budget |
+| **4** | **Simulation / paper validation** ✅ *(done 2026-06-28)* | Ripple/loop/thermal estimates, regulator datasheet calcs; DS41980 Table 1 values adopted; min-on-time PASS; load-switch Vgs fix | **Resolved** — numbers within budget (see `SCHEMATIC.md` §2/§4) |
 | **5** | **PCB layout** | `DreamcastPSU.kicad_pcb` — fit to bay, ground strategy, EMI-aware placement/routing | Fits envelope; passes layout review |
 | **6** | **DRC / ERC / review** | Clean DRC + ERC reports, BOM finalised | 0 unwaived violations |
 | **7** | **Fabrication outputs** | Gerbers, drill, BOM, CPL/pick-place, STEP, renders → `production/`, `dist/` | Fab package validated |
