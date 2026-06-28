@@ -45,3 +45,7 @@ drc.rpt
 board.svg
 board*.png
 *_crop.png
+
+# kicad-cli default report outputs
+*-erc.rpt
+*-drc.rpt

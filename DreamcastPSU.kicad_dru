@@ -1,0 +1,17 @@
+(version 1)
+
+# Custom design rules for DreamcastPSU (Stage 5).
+#
+# The USB-C receptacle (J1) and the CYPD3177 QFN (U1) have pads at 0.5 mm pitch
+# (0.2 mm copper gap) — qualified, manufacturable standard parts. The global
+# DRC over-reports clearance between a connector's OWN adjacent pads, so relax
+# intra-footprint copper clearance for those two parts only. Inter-part and
+# routed-net clearances keep the full Default/Power netclass values.
+
+(rule "usb_c_intra_pad_clearance"
+	(condition "A.Reference == 'J1' && B.Reference == 'J1'")
+	(constraint clearance (min 0.15mm)))
+
+(rule "qfn_intra_pad_clearance"
+	(condition "A.Reference == 'U1' && B.Reference == 'U1'")
+	(constraint clearance (min 0.15mm)))

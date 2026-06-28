@@ -53,6 +53,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Min-on-time validated: 20 V→3.3 V t_on = 289 ns ≫ 100 ns spec (2.6× margin) — the
   **15–20 V PD window is kept** (no 15 V cap). Ripple/peak/thermal numbers in budget.
 
+- **Stage 5 PCB layout — first pass** (`PCB.md`, `gen_pcb.py`): all 90 components imported
+  from the netlist with full per-pad net assignment; engineered placement by functional
+  group (PD front end at the inlet, three bucks across the middle, post-filters + VH at the
+  output end — DESIGN §4) via a collision-aware placer (no courtyard overlaps). **4-layer
+  stackup** (F.Cu / In1.Cu solid GND plane / In2.Cu power / B.Cu) with GND pours on In1.Cu +
+  B.Cu. **Power net class** (wide copper for GND/VBUS/VIN_SW/rails) + design rules (0.2 mm
+  thermal-via holes, fine-pitch mask) and a `DreamcastPSU.kicad_dru` for the USB-C/QFN
+  fine-pitch parts. Render at `docs/DreamcastPSU_pcb_top.png`. IC footprints assigned in the
+  schematic (AP64501 → SOIC-8-1EP ThermalVias, CYPD3177 → QFN-24-1EP ThermalVias). DRC: 0
+  placement-caused geometry errors; residual is unconnected (routing pending) + standard
+  fine-pitch USB-C/QFN DRC noise (geometry verified, 0.2 mm gaps). Routing is the next phase.
+
 ### Changed
 - PD strategy moved from a 12 V contract + 12 V pass-through to a 15–20 V window with a
   regulated 12 V buck, for source-independence on standard cables (resolves the Stage 1

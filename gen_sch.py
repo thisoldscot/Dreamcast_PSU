@@ -139,6 +139,8 @@ FP = dict(
     hdr2="Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical",
     usb="Connector_USB:USB_C_Receptacle_Amphenol_12401610E4-2A",
     vh="Connector_JST:JST_VH_B6P-VH_1x06_P3.96mm_Vertical",
+    qfn="Package_DFN_QFN:QFN-24-1EP_4x4mm_P0.5mm_EP2.6x2.6mm_ThermalVias",     # CYPD3177
+    so8ep="Package_SO:SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.29x3mm_ThermalVias",    # AP64501
 )
 def R(ref, val, a, b):
     x, y = cell(); place("Device", "R", ref, val, FP["r"], x, y, {"1": a, "2": b})
@@ -166,7 +168,7 @@ place("Device", "D_TVS", "D1", "SMBJ22A", FP["smb"], *cell(), {"1": "VBUS_FILT",
 # VBUS_FET_EN(3) -> FET_EN enable logic. Unused pins (SAFE_PWR_EN/HPI/GPIO/FLIP/D+/D-/
 # DNU) are no-connect. VBUS_MAX(2)->VDDD (>=5/6 = 20 V) and ISNK_FINE(6)->GND (+0 A).
 x, y = cell()
-place("DreamcastPSU", "CYPD3177", "U1", "CYPD3177", "", x, y, {
+place("DreamcastPSU", "CYPD3177", "U1", "CYPD3177", FP["qfn"], x, y, {
     "1": "VMIN", "2": "VDDD", "3": "FET_EN", "5": "ICRS", "6": "GND",
     "9": "FAULT", "11": "VIN_SW", "14": "CC2", "15": "CC1",
     "18": "VBUS_FILT", "19": "GND", "22": "GND", "23": "VDDD",
@@ -222,7 +224,7 @@ R("R8", "20k", "EN_BK", "GND")
 # exact output voltages), R2(bottom)=22.1k base; FB ratio Vout=0.8*(1+rtop/rbot).
 # COMP = series rc+cc (DS R5/C5) with parallel cp (DS C6); SS via DS Eq.7 Css=5.3*tss.
 def buck(uref, val, vout, lx, bst, fb, cmp, ss, rtop, rbot, lval, rc, cc, cp, css):
-    place("DreamcastPSU", "AP64501", uref, "AP64501", "", *cell(), {
+    place("DreamcastPSU", "AP64501", uref, "AP64501", FP["so8ep"], *cell(), {
         "1": bst, "2": "VIN_SW", "3": "EN_BK", "4": ss, "5": fb, "6": cmp,
         "7": "GND", "8": lx, "9": "GND"})
     C("C_%s_in" % uref, "10uF/35V", "VIN_SW", "GND", big=True)

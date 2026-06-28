@@ -280,7 +280,7 @@ Each stage has a clear exit criterion before moving on.
 | **2** | **Architecture & part selection** ✅ *(done 2026-06-27)* | 15–20 V PD window (CYPD3177), 3× sync buck (AP64501), topology, BOM v0, efficiency/thermal budget — §2/§2.2 | **Block diagram + key parts agreed** (min-on-time verify carries to Stage 3) |
 | **3** | **Schematic capture** ✅ *(done 2026-06-27)* | `SCHEMATIC.md` + `gen_sch.py` + `lib/DreamcastPSU.kicad_sym` → `DreamcastPSU.kicad_sch`, plot in `docs/` | **ERC clean (0/0)**, netlist verified; pin-number verify carries to Stage 5 |
 | **4** | **Simulation / paper validation** ✅ *(done 2026-06-28)* | Ripple/loop/thermal estimates, regulator datasheet calcs; DS41980 Table 1 values adopted; min-on-time PASS; load-switch Vgs fix | **Resolved** — numbers within budget (see `SCHEMATIC.md` §2/§4) |
-| **5** | **PCB layout** | `DreamcastPSU.kicad_pcb` — fit to bay, ground strategy, EMI-aware placement/routing | Fits envelope; passes layout review |
+| **5** | **PCB layout** 🔄 *(place+plane+rules done 2026-06-28; routing pending)* | `DreamcastPSU.kicad_pcb` — fit to bay, ground strategy, EMI-aware placement/routing; see `PCB.md` | Fits envelope; passes layout review |
 | **6** | **DRC / ERC / review** | Clean DRC + ERC reports, BOM finalised | 0 unwaived violations |
 | **7** | **Fabrication outputs** | Gerbers, drill, BOM, CPL/pick-place, STEP, renders → `production/`, `dist/` | Fab package validated |
 | **8** | **Prototype build & bench bring-up** | Per-rail bench test, load test, ripple/EMI scope captures, thermal | All rails in spec under load |
