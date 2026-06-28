@@ -41,3 +41,7 @@ venv/
 erc.rpt
 *_netlist.net
 bom_test.csv
+drc.rpt
+board.svg
+board*.png
+*_crop.png

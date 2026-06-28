@@ -35,6 +35,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `sym-lib-table` added. Latching power switch implemented as a P-FET in-line load switch
   (gated by `VBUS_FET_EN` AND the console switch). Datasheet facts folded in: AP64501 has
   no PG pin (rail-OK LEDs run off the rails) and CYPD3177 runs host-less.
+- **Board outline + fixed-feature anchors** generated into `DreamcastPSU.kicad_pcb`
+  (`gen_pcb.py`): the exact notched 150×50 Edge.Cuts, 2× M3 mounting holes, and **locked
+  connector anchors** J1 (USB-C), J2 (VH output) and J5 (switch) registered onto the donor
+  holes, with Dwgs.User markers + `+3V3/+12V` labels. Custom 7.5 mm-pitch switch footprint
+  `lib/DreamcastPSU.pretty/Switch_2P_P7.50mm.kicad_mod` + project `fp-lib-table`. **VH
+  pin1 = +3V3 orientation render-verified** (`docs/DreamcastPSU_outline.png`); DRC shows 0
+  real geometry errors (remaining items are expected no-netlist/parity artifacts).
+- **Datasheets archived + symbol pinouts verified** against them (AP64501 DS41980 Rev.5,
+  CYPD3177 DS 002-25383 Rev.*C + QFN assembly note). CYPD3177 PD window/current now set by
+  four config dividers (VBUS_MIN=15 V, VBUS_MAX=20 V, ISNK_COARSE=2 A, ISNK_FINE=+0) per
+  the datasheet Table 2/3, replacing the placeholder HPI pull-ups.
 
 ### Changed
 - PD strategy moved from a 12 V contract + 12 V pass-through to a 15–20 V window with a
@@ -48,3 +59,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ≥30 W (15 V/20 V) to match real console draw + the reference boards.
 
 ### Fixed
+- **AP64501 symbol pin order** corrected against DS41980 Rev.5: pins 4/5/6 were
+  FB/COMP/SS (provisional) — actual is **SS/FB/COMP**. Buck netmap updated so SS/FB/COMP
+  caps/dividers land on the right pads.
+- **CYPD3177 symbol** rebuilt to the real 24-QFN pinout (DS 002-25383 Rev.*C). The
+  provisional symbol (reconstructed from app notes) had most pins wrong — e.g. VBUS_IN
+  was 4 (really 18), VBUS_FET_EN 12 (really 3), FAULT 14 (really 9), CC2 18 (really 14).
+  Front-end re-wired: VBUS_IN straight from VBUS_FILT (dropped the lossy 1k series),
+  FAULT LED flipped to active-HIGH, `VBUS_CHIP` net removed.

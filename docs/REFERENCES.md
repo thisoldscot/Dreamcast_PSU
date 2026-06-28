@@ -32,3 +32,10 @@ and mod support.
 
 > Reference product images were supplied by the user (Robot-Retro photo; RetroSix
 > CleanPower marketing render). Not redistributed here — descriptive notes only.
+
+## Component datasheets (archived in `docs/datasheets/`)
+- **AP64501** — Diodes DS41980 Rev.5 (3.8–40 V 5 A sync buck). Pinout: 1=BST 2=VIN 3=EN
+  4=SS 5=FB 6=COMP 7=GND 8=SW 9=EP. Used to verify the buck symbol (2026-06-28).
+- **CYPD3177** — Infineon EZ-PD BCR, DS 002-25383 Rev.*C, + the QFN assembly note. Used to
+  rebuild the PD-sink symbol and set the VBUS_MIN/MAX + ISNK_COARSE/FINE config dividers
+  (Table 2/3) for the 15–20 V ≥2 A request window (2026-06-28).

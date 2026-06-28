@@ -16,12 +16,16 @@ schematic refs (fixed, so sch/PCB/BOM stay in sync).
 > A rendered plot is at `docs/DreamcastPSU_sch.pdf`. Do **not** re-annotate in KiCad —
 > edit `gen_sch.py` and re-run, then re-run ERC.
 >
-> **Two pin-number verify items before PCB (Stage 5)** — the connectivity (function→net)
-> is correct, but pad numbering must be confirmed against the datasheets:
-> 1. **AP64501** SO-8EP pins 3–6 order (EN/FB/COMP/SS) vs Diodes DS41980 Rev.5.
-> 2. **CYPD3177** full 24-QFN pin numbers vs Infineon DS 002-25383 (symbol numbering is
->    provisional). *Drop both datasheet PDFs into `docs/` and the symbols get corrected
->    exactly — same workflow as the donor STEP.*
+> **Pin numbering verified against the datasheets (2026-06-28).** Both custom symbols
+> are now confirmed pin-for-pin and the netlist re-checked:
+> 1. **AP64501** SO-8EP (Diodes DS41980 Rev.5): `1=BST 2=VIN 3=EN 4=SS 5=FB 6=COMP
+>    7=GND 8=SW 9=EP`. *(The earlier provisional symbol had pins 4–6 as FB/COMP/SS;
+>    corrected to SS/FB/COMP.)*
+> 2. **CYPD3177** 24-QFN (Infineon DS 002-25383 Rev.*C) — full pinout corrected (the
+>    earlier symbol was a reconstruction and was substantially wrong). VBUS_IN=18,
+>    VBUS_FET_EN=3, FAULT=9, CC1=15, CC2=14, VDDD=23, VCCD=24, GND=19/22/EP, plus the
+>    config pins VBUS_MIN=1, VBUS_MAX=2, ISNK_COARSE=5, ISNK_FINE=6. The PD window/current
+>    is now set by **resistor dividers** (Table 2/3) instead of pull-ups on HPI.
 >
 > **Two part-fact updates from the datasheets:** the **AP64501 has no Power-Good pin**
 > (so rail-OK LEDs run off each rail directly, §5) and is fixed-frequency (no RT pin);
@@ -49,16 +53,19 @@ schematic refs (fixed, so sch/PCB/BOM stay in sync).
 
 ```
 USB-C(J1) VBUS ─ F1 ─ FB1 ─ VBUS_FILT ─┬─ C1‖C2 bulk + D1 TVS(SMBJ22A) ─ GND
-                                        ├─ R1 ─ VBUS_CHIP ─ U1.VBUS_IN (+ C3)
+                                        ├─ U1.VBUS_IN(18) (+ C3 local decouple)
                                         └─ Q1 (P-FET load switch) ─ VIN_SW ──► bucks
-   CC1/CC2 ──► U1 CYPD3177 (standalone: requests highest PDO; HPI idle via R2/R3)
-               U1.VBUS_FET_EN ─ J5(switch) ─ Q2 ─ Q1.gate ;  U1.FAULT ─ D2(LED)
+   CC1/CC2 ──► U1 CYPD3177 (standalone). Config dividers off VDDD(3.3V):
+               VBUS_MIN(1)=15V[R1/R2], VBUS_MAX(2)→VDDD=20V, ISNK_COARSE(5)=2A[R3/R4],
+               ISNK_FINE(6)→GND. U1.VDC_OUT(11) monitors VIN_SW.
+               U1.VBUS_FET_EN(3) ─ J5(switch) ─ Q2 ─ Q1.gate ;  U1.FAULT(9) ─ R9 ─ D2(LED)
 ```
 
 | Ref | Part | Notes |
 |-----|------|-------|
 | **J1** | USB-C receptacle (PowerOnly-24P) | VBUS A4/A9/B4/B9, GND A1/A12/B1/B12, CC1 A5, CC2 B5, shield→GND |
-| **U1** | **CYPD3177** EZ-PD BCR | **standalone, no host**: requests the highest available PDO; HPI (SDA/SCL) pulled to VDDD = default config; asserts `VBUS_FET_EN` only on a valid contract. VDDD/VCCD decoupled; powered from VBUS via R1. |
+| **U1** | **CYPD3177** EZ-PD BCR | **standalone, no host**. PD window/current set by 4 dividers off VDDD: VBUS_MIN=15 V (R1/R2 5.1k/5.1k), VBUS_MAX=20 V (pin→VDDD), ISNK_COARSE=2 A (R3/R4 5.1k/2.4k), ISNK_FINE=+0 (pin→GND) ⇒ requests the highest PDO in 15–20 V ≥2 A. Asserts `VBUS_FET_EN` only on a valid contract. VBUS_IN fed straight from VBUS_FILT; VDDD (1 µF+2×100 nF) and VCCD (1 µF) decoupled per DS. HPI/GPIO/D±/DNU unused. |
+| **R1,R2,R3,R4** | config dividers | set the requested voltage window + sink current (Table 2/3) |
 | **F1** | resettable polyfuse | input over-current; ~4 A hold |
 | **FB1** | common-mode choke / ferrite | conducted-EMI block back up the cable |
 | **C1,C2** | bulk input caps, ≥ 35 V | 47 µF poly + 10 µF MLCC |
@@ -218,13 +225,14 @@ three GND pins to the ground pour with multiple vias.
 ---
 
 ## 8. Open items (carried to Stage 4/5)
-- **Pin-number verify (pre-layout):** AP64501 SO-8EP pins 3–6 order; CYPD3177 full
-  24-QFN numbering — confirm vs datasheets (drop the PDFs into `docs/`). *Connectivity is
-  correct; only pad numbering is provisional.*
+- ~~**Pin-number verify**~~ **DONE (2026-06-28):** AP64501 (DS41980 Rev.5) and CYPD3177
+  (DS 002-25383 Rev.*C) pin numbers verified against the datasheets; symbols corrected.
 - **AP64501** exact FB ratios at the real Vref; COMP RC and SS values vs datasheet/loop.
 - **20 V→3.3 V min-on-time** check (U3) — may cap the PD request at 15 V.
-- **CYPD3177** `VBUS_FET_EN` drive type (push-pull assumed) + whether a VBUS UVLO is
-  wanted to hard-guarantee ≥15 V before enabling (currently relies on the PD contract).
+- **CYPD3177** `VBUS_FET_EN` is a PFET gate driver swinging 0 V↔VBUS_IN (DS 4.1.2) — the
+  J5/Q2 enable logic must tolerate the VBUS-level high; confirm levels in Stage 4. Also
+  decide whether a VBUS UVLO is wanted to hard-guarantee ≥15 V before enabling (currently
+  relies on the PD contract + the EN_BK divider on the bucks).
 - **Switch (J5)** electrical pinout / latching confirmed by user (geometry fixed by STEP).
 
 ## 9. Capture method — DONE

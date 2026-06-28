@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "DreamcastPSU")(type "KiCad")(uri "${KIPRJMOD}/lib/DreamcastPSU.pretty")(options "")(descr "Project-specific footprints: donor on/off switch connector"))
+)

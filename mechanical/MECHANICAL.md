@@ -37,6 +37,17 @@ fillets in the model).
 | **VH 6-pin output** | 6 | X = +67.5; Y = 1, 5, 9, 13, 17, 21 | 2.3 mm | 4.0 mm pitch (JST VH 3.96 mm). **Pin 1 = Y = 1 = +3V3**; pin 6 = Y = 21 = +12 V. Mates stock VHR-6N. |
 | **On/off switch connector** | 2 | (−47.5, −21.5), (−47.5, −14.0) | 1.2 mm | 7.5 mm spacing, along −Y edge near the inlet end. Drives the soft-enable (DESIGN §3.2). |
 
+## Generated into the PCB (2026-06-27)
+`gen_pcb.py` writes this geometry into `DreamcastPSU.kicad_pcb`: the exact Edge.Cuts
+outline (6-segment notched polygon), 2× M3 mounting holes, and **locked connector
+anchors** J1 (USB-C, inlet edge), J2 (VH output) and J5 (switch) registered onto the
+donor holes — with Dwgs.User markers + `+3V3/+12V` labels for visual checking. Transform:
+`KX = x+175, KY = −y+105` (board spans KiCad X 100–250, Y 80–130). Render:
+`docs/DreamcastPSU_outline.png`. **VH pin1 = +3V3 orientation verified by render.** DRC has
+0 real geometry errors (the clearance/parity items are the expected no-netlist artifacts;
+USB-C edge-clearance is normal for an edge receptacle). Regenerate after edits:
+`python gen_pcb.py`, then `kicad-cli pcb drc`.
+
 ## Fixed-placement consequences for layout (Stage 5)
 - **USB-C receptacle** goes on the **inlet edge (X = −75)**, clear of the −Y corner notch.
 - **VH header** is fixed at X = +67.5 — reserve clean wide output copper at the +X end.

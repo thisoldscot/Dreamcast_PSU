@@ -158,20 +158,32 @@ C("C1", "47uF/35V", "VBUS_FILT", "GND", big=True)
 C("C2", "10uF/35V", "VBUS_FILT", "GND", big=True)
 place("Device", "D_TVS", "D1", "SMBJ22A", FP["smb"], *cell(), {"1": "VBUS_FILT", "2": "GND"})
 
+# Pinout per Infineon DS 002-25383 Rev.*C (verified against datasheet 2026-06-28).
+# VBUS_IN(18) is the chip's HV supply + voltage monitor -> tied straight to VBUS_FILT.
+# VDC_OUT(11) monitors the switched output -> VIN_SW (output of the load switch Q1).
+# VBUS_FET_EN(3) -> FET_EN enable logic. Unused pins (SAFE_PWR_EN/HPI/GPIO/FLIP/D+/D-/
+# DNU) are no-connect. VBUS_MAX(2)->VDDD (>=5/6 = 20 V) and ISNK_FINE(6)->GND (+0 A).
 x, y = cell()
 place("DreamcastPSU", "CYPD3177", "U1", "CYPD3177", "", x, y, {
-    "2": "VDDD", "3": "GND", "4": "VBUS_CHIP", "6": "VDDD",
-    "11": "SDA", "12": "FET_EN", "13": "SCL", "14": "FAULT",
-    "15": "CC1", "18": "CC2", "19": "GND", "22": "GND", "24": "VCCD", "25": "GND"},
+    "1": "VMIN", "2": "VDDD", "3": "FET_EN", "5": "ICRS", "6": "GND",
+    "9": "FAULT", "11": "VIN_SW", "14": "CC2", "15": "CC1",
+    "18": "VBUS_FILT", "19": "GND", "22": "GND", "23": "VDDD",
+    "24": "VCCD", "25": "GND"},
     nc_rest=True)
-R("R1", "1k", "VBUS_FILT", "VBUS_CHIP")        # VBUS_IN feed
-C("C3", "1uF", "VBUS_CHIP", "GND")
-C("C4", "1uF", "VDDD", "GND")
-C("C5", "0.1uF", "VCCD", "GND")
-R("R2", "5.1k", "SDA", "VDDD")                  # HPI idle -> default "request highest"
-R("R3", "5.1k", "SCL", "VDDD")
-R("R4", "1k", "VDDD", "FAULT_LED")              # FAULT open-drain -> LED
-place("Device", "LED", "D2", "FAULT", FP["led"], *cell(), {"2": "FAULT_LED", "1": "FAULT"})
+C("C3", "1uF", "VBUS_FILT", "GND")              # local VBUS_IN decoupling
+C("C4", "1uF", "VDDD", "GND")                   # VDDD = internal 3V3 reg: 1uF + 2x100nF (DS p.8)
+C("C4b", "100nF", "VDDD", "GND")
+C("C4c", "100nF", "VDDD", "GND")
+C("C5", "1uF", "VCCD", "GND")                   # VCCD = internal 1V8 reg
+# Voltage window request (Table 2): VBUS_MIN = 15 V (3/6 -> 5.1k/5.1k)
+R("R1", "5.1k", "VDDD", "VMIN")
+R("R2", "5.1k", "VMIN", "GND")
+# Current request (Table 3): ISNK_COARSE = 2 A (2/6 -> 5.1k/2.4k); ISNK_FINE = +0 (GND)
+R("R3", "5.1k", "VDDD", "ICRS")
+R("R4", "2.4k", "ICRS", "GND")
+# FAULT is driven active-HIGH on fault (DS 4.1) -> LED to GND lights on fault
+R("R9", "470", "FAULT", "FLED")
+place("Device", "LED", "D2", "FAULT", FP["led"], *cell(), {"2": "FLED", "1": "GND"})
 
 # ===========================================================================
 # Load switch: VBUS_FILT --Q1(P)--> VIN_SW, gated by FET_EN AND console switch J5
@@ -182,8 +194,9 @@ R("R5", "100k", "GATE1", "VBUS_FILT")           # default OFF
 place("Device", "Q_NMOS", "Q2", "2N7002", FP["sot"], *cell(),
       {"D": "GATE1", "G": "EN_FET", "S": "GND"})
 R("R6", "100k", "EN_FET", "GND")                # default OFF while floating
-place("Connector_Generic", "Conn_01x02", "J5", "PWR-SW", FP["hdr2"], *cell(),
-      {"1": "FET_EN", "2": "EN_FET"})           # latching SPST in series (signal-level)
+place("Connector_Generic", "Conn_01x02", "J5", "PWR-SW",
+      "DreamcastPSU:Switch_2P_P7.50mm", *cell(),
+      {"1": "FET_EN", "2": "EN_FET"})           # latching SPST in series; donor 7.5mm fp
 C("C6", "100uF/35V", "VIN_SW", "GND", big=True) # bulk after the switch
 C("C7", "10uF/35V", "VIN_SW", "GND", big=True)
 
@@ -196,7 +209,7 @@ R("R8", "20k", "EN_BK", "GND")
 # ===========================================================================
 def buck(uref, val, vout, lx, bst, fb, cmp, ss, rtop, rbot, lval):
     place("DreamcastPSU", "AP64501", uref, "AP64501", "", *cell(), {
-        "1": bst, "2": "VIN_SW", "3": "EN_BK", "4": fb, "5": cmp, "6": ss,
+        "1": bst, "2": "VIN_SW", "3": "EN_BK", "4": ss, "5": fb, "6": cmp,
         "7": "GND", "8": lx, "9": "GND"})
     C("C_%s_in" % uref, "10uF/35V", "VIN_SW", "GND", big=True)
     C("C_%s_bst" % uref, "0.1uF", bst, lx)
@@ -257,7 +270,7 @@ statled("D14", "R34", "+12V0_O",   "L_12V")
 # PWR_FLAGs so ERC sees every fed rail as driven
 # ===========================================================================
 # VDDD/VCCD are driven by U1 (power_out), so they get no flag.
-for i, net in enumerate(["VBUS", "VBUS_FILT", "VIN_SW", "VBUS_CHIP",
+for i, net in enumerate(["VBUS", "VBUS_FILT", "VIN_SW",
                          "+3V3", "+5V0", "+12V0", "+3V3_O", "+5V0_O", "+12V0_O", "GND"]):
     pwr_flag(net, 25, 40 + i * 14)
 
