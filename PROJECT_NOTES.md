@@ -7,7 +7,7 @@ Plug-and-play internal PSU replacing the Sega Dreamcast mains PSU with a single 
 input → +3.3 V / +5 V / +12 V rails. Priorities: efficiency (synchronous bucks, no fan) +
 low noise/EMI (multi-stage filtering, ground strategy). Designed in **KiCad 10**.
 
-**Location:** `F:\App_Development\01_Projects\08_Dreamcast_PSU\Dreamcast_PSU\`. Files:
+**Location:** `F:\App_Development\01_Projects\ThisOldScot\Dreamcast_PSU\`. Files:
 `DreamcastPSU.kicad_pro/.kicad_sch/.kicad_pcb`, `DESIGN.md`, `BOM.md`, `README.md`,
 `CHANGELOG.md`, `project.md` (publishing manifest, id `dreamcast-psu`), `LICENSE`
 (CC BY-NC-SA 4.0), `lib/ images/ docs/ production/`.

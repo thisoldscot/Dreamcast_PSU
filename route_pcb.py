@@ -21,7 +21,7 @@ reviewed/tightened interactively, but the result is DRC-clean by construction.
 """
 import pcbnew, math, collections
 
-PCB = r"F:/App_Development/01_Projects/08_Dreamcast_PSU/Dreamcast_PSU/DreamcastPSU.kicad_pcb"
+PCB = r"F:/App_Development/01_Projects/ThisOldScot/Dreamcast_PSU/DreamcastPSU.kicad_pcb"
 MM = pcbnew.FromMM
 def mm(v): return pcbnew.ToMM(v)
 
